@@ -2,19 +2,19 @@
   position: relative;
   text-align: left;
   margin-bottom: 24px;
-  padding-bottom: 15px;
-  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e6ebf1;
 }
 
 .upload-header-top {
   display: flex;
   align-items: center;
-  gap: 15px;
+  gap: 12px;
 }
 
 .upload-logo {
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 38px;
 }
 
 .upload-title-container {
@@ -22,17 +22,18 @@
 }
 
 .upload-title {
-  font-size: 24px;
-  font-weight: 600;
+  font-size: clamp(24px, 2vw, 40px);
+  font-weight: 700;
   margin: 0;
   padding: 0;
-  color: #1e293b;
+  color: #2d3648;
+  letter-spacing: -0.01em;
 }
 
 .upload-subtitle {
-  font-size: 14px;
-  color: #64748b;
-  margin: 5px 0 0 0;
+  font-size: 24px;
+  color: #3f4b62;
+  margin: 4px 0 0 0;
 }
 
 .upload-icon {
@@ -43,14 +44,12 @@
 }
 
 @media screen and (max-width: 600px) {
-  .upload-header-top {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
+  .upload-logo {
+    width: 34px;
+    height: 34px;
   }
 
-  .upload-logo {
-    width: 36px;
-    height: 36px;
+  .upload-subtitle {
+    font-size: 18px;
   }
 }

@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import UploadHeader from '../../components/upload/UploadHeader';
 import DropZone from '../../components/upload/DropZone';
 import FileList from '../../components/upload/FileList';
@@ -13,8 +14,17 @@ import "react-toastify/dist/ReactToastify.css";
 import api from '../../services/api';
 import './upload.css';
 import { BiLoaderAlt } from "react-icons/bi"; // Importar o ícone de loading
+import { VscArrowLeft } from 'react-icons/vsc';
+
+const STEPS = [
+  { key: 'upload', label: 'Fontes' },
+  { key: 'objectives', label: 'Objetivos' },
+  { key: 'syllabus', label: 'Resumo' },
+  { key: 'content', label: 'Trilha de aprendizagem' }
+];
 
 const UploadPage = () => {
+  const navigate = useNavigate();
   const [files, setFiles] = useState([]);
   const [currentStep, setCurrentStep] = useState('upload'); // 'upload', 'objectives', 'syllabus', 'content', 'completion'
   const [documentAnalysis, setDocumentAnalysis] = useState(null);
@@ -178,48 +188,6 @@ const UploadPage = () => {
     setCurrentStep('syllabus');
   };
 
-  // Update this handler to collect content data
-  const handleFinish = async () => {
-
-    const userString = localStorage.getItem('user');
-    const user = userString ? JSON.parse(userString) : { id: "1" };
-
-    // Get content data from ContentListComponent
-    const contentComponentData = {
-      content_items: Array.from(document.querySelectorAll('.content-item')).map(
-        (item, index) => ({
-          id: index + 1,
-          title: item.querySelector('.content-item-title')?.textContent || '',
-          description: item.querySelector('.content-item-description')?.textContent || '',
-        })
-      )
-    };
-
-    setContentData(contentComponentData);
-
-    try {
-      // Save progress to the database
-      const response = await api.saveProgress({
-        user_id: user.id,
-        course_id: courseIdRef.current,
-        step: "content",
-        content: contentComponentData,
-        description: courseDescription || "" // Ensure it's always at least an empty string
-      });
-
-      console.log('Content saved:', response);
-      toast.success("Conteúdo salvo com sucesso!");
-
-      // Continue to completion screen
-      setCurrentStep('completion');
-    } catch (error) {
-      console.error('Error saving content:', error);
-      toast.error("Erro ao salvar conteúdo: " + error.message);
-      // Still move to completion screen even if saving failed
-      setCurrentStep('completion');
-    }
-  };
-
   // Na função handleContinueToCompletion, certifique-se de incluir o título
   const handleContinueToCompletion = async (contentData) => {
     setContentData(contentData);
@@ -259,28 +227,6 @@ const UploadPage = () => {
       }
     }
   };
-
-  // Adicione esta função ao seu UploadPage component
-  const generateTitleFromAnalysis = async () => {
-    if (!documentAnalysis) return;
-
-    try {
-      const titleResponse = await api.generateTitle({ context: documentAnalysis });
-      if (titleResponse && titleResponse.title) {
-        setCourseTitle(titleResponse.title);
-      }
-    } catch (error) {
-      console.error('Error generating title:', error);
-      // Manter o título atual ou gerar um baseado no nome do arquivo
-    }
-  };
-
-  // Chame essa função após o upload ser completado
-  useEffect(() => {
-    if (documentAnalysis) {
-      generateTitleFromAnalysis();
-    }
-  }, [documentAnalysis]);
 
   // Adicionar estas funções para buscar dados do curso atual
 
@@ -378,82 +324,135 @@ const UploadPage = () => {
     }
   };
 
+  const getCurrentStepIndex = () => {
+    if (currentStep === 'completion') {
+      return STEPS.length - 1;
+    }
+
+    const stepIndex = STEPS.findIndex((step) => step.key === currentStep);
+    return stepIndex >= 0 ? stepIndex : 0;
+  };
+
+  const currentStepIndex = getCurrentStepIndex();
+
   return (
     <div className="upload-container">
       <Sidebar />
-      <div className="upload-card">
-        {currentStep === 'upload' && (
-          <>
-            <UploadHeader />
-            <DropZone onFilesSelected={handleFilesSelected} onUploadComplete={onUploadComplete} />
-            {files.length > 0 && (
-              <FileList files={files} onRemoveFile={handleRemoveFile} />
-            )}
-            <UploadActions onCancel={handleCancel} onAttach={handleAttach} />
-          </>
-        )}
+      <div className="upload-main">
+        <div className="upload-page-header">
+          <div className="upload-title-row">
+            <button
+              className="upload-back-button"
+              type="button"
+              onClick={() => navigate('/professor')}
+              aria-label="Voltar para tela do professor"
+            >
+              <VscArrowLeft size={24} />
+            </button>
+            <h1 className="upload-page-title">Criando uma trilha de aprendizagem</h1>
+          </div>
 
-        {currentStep === 'objectives' && (
-          <>
-            {documentAnalysis && currentStep === 'objectives' && (
-              <div className="course-metadata-preview">
-                <h3>Curso gerado:</h3>
-                <div className="course-title-preview">
-                  <strong>Título:</strong> {courseTitle}
-                </div>
-                <div className="course-description-preview">
-                  <strong>Descrição:</strong> {courseDescription}
-                </div>
-                <p className="metadata-note">Estes dados foram gerados automaticamente e serão salvos com o curso.</p>
+          <div className="upload-header-actions">
+            <button type="button" className="upload-secondary-action" onClick={() => navigate('/trilhas')}>
+              Todas as trilhas
+            </button>
+            <button type="button" className="upload-primary-action" onClick={() => navigate('/upload')}>
+              Nova trilha
+            </button>
+          </div>
+        </div>
+
+        <div className="upload-stepper" aria-label="Etapas de criação da trilha">
+          {STEPS.map((step, index) => {
+            const isActive = index === currentStepIndex;
+            const isCompleted = index < currentStepIndex;
+
+            return (
+              <div
+                key={step.key}
+                className={`upload-step ${isActive ? 'active' : ''} ${isCompleted ? 'completed' : ''}`}
+              >
+                <span className="upload-step-label">{step.label}</span>
+                <span className="upload-step-line" />
               </div>
-            )}
-            <ObjectivesComponent
-              onBack={handleBackToUpload}
-              onContinue={handleContinueToSyllabus}
+            );
+          })}
+        </div>
+
+        <div className="upload-card">
+          {currentStep === 'upload' && (
+            <>
+              <UploadHeader />
+              <DropZone onFilesSelected={handleFilesSelected} onUploadComplete={onUploadComplete} />
+              {files.length > 0 && (
+                <FileList files={files} onRemoveFile={handleRemoveFile} />
+              )}
+              <UploadActions onCancel={handleCancel} onAttach={handleAttach} />
+            </>
+          )}
+
+          {currentStep === 'objectives' && (
+            <>
+              {documentAnalysis && currentStep === 'objectives' && (
+                <div className="course-metadata-preview">
+                  <h3>Curso gerado:</h3>
+                  <div className="course-title-preview">
+                    <strong>Título:</strong> {courseTitle}
+                  </div>
+                  <div className="course-description-preview">
+                    <strong>Descrição:</strong> {courseDescription}
+                  </div>
+                  <p className="metadata-note">Estes dados foram gerados automaticamente e serão salvos com o curso.</p>
+                </div>
+              )}
+              <ObjectivesComponent
+                onBack={handleBackToUpload}
+                onContinue={handleContinueToSyllabus}
+                documentAnalysis={documentAnalysis}
+                savedData={objectivesData} // Passar dados salvos
+              />
+            </>
+          )}
+
+          {currentStep === 'syllabus' && (
+            <SyllabusComponent
+              onBack={handleBackToObjectives}
+              onContinue={handleContinueToContent}
               documentAnalysis={documentAnalysis}
-              savedData={objectivesData} // Passar dados salvos
+              savedData={syllabusData} // Passar dados salvos
             />
-          </>
-        )}
+          )}
 
-        {currentStep === 'syllabus' && (
-          <SyllabusComponent
-            onBack={handleBackToObjectives}
-            onContinue={handleContinueToContent}
-            documentAnalysis={documentAnalysis}
-            savedData={syllabusData} // Passar dados salvos
-          />
-        )}
-
-        {currentStep === 'content' && !isLoading && (
-          <ContentListComponent
-            onBack={handleBackToSyllabus}
-            onContinue={handleContinueToCompletion}
-            documentAnalysis={documentAnalysis}
-            savedData={contentData} // Passar dados salvos
-          />
-        )}
-        
-        {isLoading && (
-          <div className="loading-screen">
-            <div className="loading-content">
-              <BiLoaderAlt className="loading-icon spin-animation" size={40} />
-              <h2 className="loading-title">Preparando seu curso...</h2>
-              <p className="loading-message">
-                Estamos gerando slides personalizados para cada tópico do seu conteúdo.
-                Este processo pode levar alguns minutos.
-              </p>
-              <div className="loading-tip">
-                Dica: A geração de slides é baseada no conteúdo fornecido para cada tópico. 
-                Quanto mais detalhado for o conteúdo, melhores serão os slides.
+          {currentStep === 'content' && !isLoading && (
+            <ContentListComponent
+              onBack={handleBackToSyllabus}
+              onContinue={handleContinueToCompletion}
+              documentAnalysis={documentAnalysis}
+              savedData={contentData} // Passar dados salvos
+            />
+          )}
+          
+          {isLoading && (
+            <div className="loading-screen">
+              <div className="loading-content">
+                <BiLoaderAlt className="loading-icon spin-animation" size={40} />
+                <h2 className="loading-title">Preparando seu curso...</h2>
+                <p className="loading-message">
+                  Estamos gerando slides personalizados para cada tópico do seu conteúdo.
+                  Este processo pode levar alguns minutos.
+                </p>
+                <div className="loading-tip">
+                  Dica: A geração de slides é baseada no conteúdo fornecido para cada tópico. 
+                  Quanto mais detalhado for o conteúdo, melhores serão os slides.
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {currentStep === 'completion' && !isLoading && (
-          <CompletionScreen />
-        )}
+          {currentStep === 'completion' && !isLoading && (
+            <CompletionScreen />
+          )}
+        </div>
       </div>
     </div>
   );

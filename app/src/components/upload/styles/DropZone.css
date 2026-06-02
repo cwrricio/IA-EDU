@@ -1,29 +1,30 @@
 .drop-zone {
-  border: 2px dashed #cbd5e1;
-  border-radius: 8px;
-  padding: 20px 10px;
+  border: 2px dashed #c3cfde;
+  border-radius: 12px;
+  padding: 24px 10px;
   text-align: center;
   cursor: pointer;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
   transition: all 0.3s ease;
-  min-height: 150px;
+  min-height: 178px;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  background-color: #f8fafc;
+  background-color: #f9fbfd;
 }
 
 .drop-zone.dragging {
-  border-color: #288de0;
-  background-color: #e7f2fc;
+  border-color: #2a6fe5;
+  background-color: #ebf3ff;
 }
 
 .drop-zone-icon {
-  margin-bottom: 10px;
-  background-color: #e7f2fc;
-  width: 48px;
-  height: 48px;
+  margin-bottom: 12px;
+  background-color: #e9f2fd;
+  color: #344054;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -32,23 +33,38 @@
 }
 
 .drop-zone-title {
-  color: #288de0;
-  font-weight: 500;
+  color: #0581d9;
+  font-weight: 700;
 }
 
 .drop-zone-text {
-  font-size: 14px;
+  font-size: 34px;
+  color: #2d3648;
+  font-weight: 700;
+  line-height: 1.2;
   padding: 0 10px;
 }
 
 .drop-zone-hint {
-  font-size: 12px;
+  font-size: 20px;
   color: #64748b;
   margin-top: 8px;
+  margin-bottom: 0;
+  font-weight: 400;
 }
 
 .drop-zone-input {
   display: none;
+}
+
+@media screen and (max-width: 768px) {
+  .drop-zone-text {
+    font-size: 24px;
+  }
+
+  .drop-zone-hint {
+    font-size: 16px;
+  }
 }
 
 @media screen and (max-width: 400px) {
@@ -63,6 +79,10 @@
   }
 
   .drop-zone-text {
+    font-size: 18px;
+  }
+
+  .drop-zone-hint {
     font-size: 13px;
   }
 }

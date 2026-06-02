@@ -6,7 +6,7 @@ const UploadActions = ({ onCancel, onAttach }) => {
 
   const handleCancel = () => {
     if (onCancel) onCancel();
-    navigate("/home"); // Alterado de "/dashboard" para "/home"
+    navigate("/professor");
   };
 
   return (

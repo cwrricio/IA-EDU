@@ -4,7 +4,6 @@ import api from '../../services/api';
 
 const DropZone = ({ onFilesSelected, onUploadComplete }) => {
   const [isDragging, setIsDragging] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
   const fileInputRef = useRef(null);
 
   const handleDragOver = (e) => {
@@ -38,7 +37,6 @@ const DropZone = ({ onFilesSelected, onUploadComplete }) => {
   };
 
   const handleUpload = async (acceptedFiles) => {
-    setIsLoading(true);
     try {
       const file = acceptedFiles[0];
       const result = await api.uploadDocument(file);
@@ -46,8 +44,6 @@ const DropZone = ({ onFilesSelected, onUploadComplete }) => {
     } catch (error) {
       console.error("Upload failed:", error);
       // Handle error state
-    } finally {
-      setIsLoading(false);
     }
   };
 
@@ -65,8 +61,8 @@ const DropZone = ({ onFilesSelected, onUploadComplete }) => {
         </svg>
       </div>
       <div className="drop-zone-text">
-        <span className="drop-zone-title">Clique para carregar</span> ou arraste e solte
-        <p className="drop-zone-hint">Tamanho máximo 50 MB.</p>
+        <span className="drop-zone-title">Clique para enviar</span> ou arraste e solte
+        <p className="drop-zone-hint">Tamanho maximo de 50 MB</p>
       </div>
       <input 
         type="file" 
