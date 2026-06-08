@@ -1,0 +1,84 @@
+# MentorIA — full stack (ADR-0012). One command: `docker compose up`.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: mentoria
+      POSTGRES_PASSWORD: mentoria
+      POSTGRES_DB: mentoria
+    ports:
+      - "5433:5432"   # host 5433 → avoids clashing with a local Postgres on 5432
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # schema applied on first boot (ADR-0012)
+      - ./mentoria.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mentoria -d mentoria"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: mentoria
+      MINIO_ROOT_PASSWORD: mentoria123
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # one-shot: provision the bucket then exit
+  minio-init:
+    image: minio/mc
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 mentoria mentoria123 &&
+      mc mb --ignore-existing local/mentoria-assets &&
+      echo 'bucket ready';
+      "
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: postgresql+psycopg://mentoria:mentoria@postgres:5432/mentoria
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: mentoria
+      MINIO_SECRET_KEY: mentoria123
+      MINIO_BUCKET: mentoria-assets
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./api:/app
+      - /app/venv
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+
+  web:
+    build: ./app
+    environment:
+      VITE_API_URL: http://localhost:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./app:/app
+      - /app/node_modules
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  miniodata:

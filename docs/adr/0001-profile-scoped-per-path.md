@@ -1,7 +1,7 @@
 # Profile is scoped per Learning Path, not per Block
 
 ---
-Status: accepted (reassessment mechanism revised by ADR-0003)
+Status: superseded by ADR-0010 (Profile is now per Block, not per Path; reassessment mechanism was revised earlier by ADR-0003)
 ---
 
 > **Amendment (ADR-0003):** the "reassessable via accumulated Evaluative-Quiz results" mechanism below is **superseded**. A Learning Path now holds a single Block, so there is nothing to accumulate across; the Profile is set **solely by the Diagnostic Quiz** and re-evaluated only at the next Path's Diagnostic. The core decision here — one Diagnostic per Path, no per-Block re-diagnosis — still stands.

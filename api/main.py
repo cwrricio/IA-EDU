@@ -1,3 +1,4 @@
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
@@ -23,6 +24,27 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.get("/health")
+async def health():
+    """Liveness + DB connectivity (ADR-0012). DB check is lazy so the app still
+    imports without psycopg installed locally."""
+    db_ok = None
+    db_url = os.getenv("DATABASE_URL")
+    if db_url:
+        try:
+            import psycopg  # imported lazily
+
+            # SQLAlchemy-style URL → libpq DSN
+            dsn = db_url.replace("postgresql+psycopg://", "postgresql://")
+            with psycopg.connect(dsn, connect_timeout=3) as conn:
+                conn.execute("SELECT 1")
+            db_ok = True
+        except Exception:
+            db_ok = False
+    return {"status": "ok", "db": db_ok}
+
 
 # Include routers
 app.include_router(document_router)

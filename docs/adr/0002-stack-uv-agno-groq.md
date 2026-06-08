@@ -1,7 +1,7 @@
 # Tech stack: uv + Agno + Llama-3.3-70B via Groq
 
 ---
-Status: accepted (agent topology revised by ADR-0005)
+Status: accepted for uv + Agno; **provider/model choice superseded by ADR-0011** (Groq/fixed-Llama replaced by per-user BYO key + multi-provider, OpenAI-first); agent topology revised by ADR-0005 then ADR-0008
 ---
 
 > **Amendment (ADR-0005):** the "**two Agents** (Authoring, Runtime)" framing below is **revised**. Once Profile assignment and the regeneration trigger became fully deterministic (ADR-0003/0004), the Runtime Agent collapsed into a deterministic **Runtime Orchestrator** (no LLM). The system now builds **one Agent** (Authoring) on Agno; the stack choices (uv, Agno, Groq) are unchanged.

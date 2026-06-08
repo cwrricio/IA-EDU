@@ -12,6 +12,7 @@ import TrilhasPage from "./pages/trilhas-page";
 import SlidesPage from "./pages/slides";
 import UploadPage from "./pages/upload";
 import PainelPage from "./pages/painel";
+import MentoriaPrototype from "./pages/_prototype/MentoriaPrototype"; // ⚠️ PROTOTYPE — issue #16/#17, remove after pick
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./App.css";
@@ -24,6 +25,9 @@ function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/login" />} />
           <Route path="/login" element={<LoginPage />} />
+
+          {/* ⚠️ PROTOTYPE — throwaway, issue #16/#17. Open /prototype?screen=login */}
+          <Route path="/prototype" element={<MentoriaPrototype />} />
 
           <Route
             path="/home"

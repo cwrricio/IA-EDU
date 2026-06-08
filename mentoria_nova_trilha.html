@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MentorIA | Nova Trilha</title>
+  <style>
+    :root{
+      --blue:#7dbcea;
+      --blue-dark:#5fa6db;
+      --blue-btn:#2f96df;
+      --blue-strong:#265ee8;
+      --blue-soft:#e7f3fc;
+      --orange:#ff9300;
+      --text:#3f3f3f;
+      --muted:#777;
+      --line:#e5edf5;
+      --dash:#c7d8e9;
+      --bg:#fbfbfc;
+      --white:#fff;
+      --shadow:0 10px 30px rgba(20,40,70,.035);
+      --radius:16px;
+      --sidebar:390px;
+    }
+
+    *{box-sizing:border-box;margin:0;padding:0}
+    html,body{height:100%}
+    body{
+      font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;
+      background:var(--bg);
+      color:var(--text);
+      overflow:hidden;
+    }
+
+    button,input,textarea{font:inherit}
+    button{cursor:pointer}
+
+    .app{height:100vh;display:flex;background:#fbfbfc}
+
+    /* SIDEBAR */
+    .sidebar{
+      width:var(--sidebar);
+      min-width:var(--sidebar);
+      height:100vh;
+      background:var(--blue);
+      color:white;
+      display:flex;
+      flex-direction:column;
+      box-shadow:inset -1px 0 rgba(255,255,255,.1);
+    }
+
+    .brand{
+      display:flex;
+      align-items:center;
+      gap:18px;
+      padding:34px 28px 44px;
+    }
+
+    .owl-logo{
+      width:58px;height:58px;flex:0 0 58px;
+      filter:drop-shadow(0 1px 1px rgba(0,0,0,.12));
+    }
+
+    .brand h1{font-size:34px;line-height:.95;font-weight:800;letter-spacing:-.5px}
+    .brand p{font-size:28px;margin-top:9px;font-weight:400;opacity:.96}
+
+    .menu{display:flex;flex-direction:column;margin-top:4px}
+    .menu-item{
+      display:flex;align-items:center;gap:26px;
+      min-height:79px;padding:0 28px;
+      color:white;text-decoration:none;
+      font-size:29px;font-weight:400;
+      opacity:.96;border:0;background:transparent;text-align:left;
+      width:100%;
+    }
+    .menu-item:hover{background:rgba(65,145,205,.18)}
+    .menu-item.active{background:rgba(53,135,194,.38)}
+    .menu-item.exit{border-top:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14)}
+    .menu-item svg{width:31px;height:31px;stroke:#fff;stroke-width:2;fill:none;flex:0 0 31px;opacity:.96}
+    .sidebar-spacer{flex:1;border-bottom:1px solid rgba(255,255,255,.13)}
+    .help{padding:21px 0 21px}
+
+    /* MAIN */
+    .main{flex:1;height:100vh;overflow:auto;padding:25px 44px 42px;background:#fbfbfc}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:28px;min-width:900px}
+    .title-wrap{display:flex;align-items:center;gap:22px;min-width:0}
+    .back-btn{border:0;background:transparent;width:44px;height:44px;display:grid;place-items:center;color:#333;flex:0 0 44px;border-radius:50%}
+    .back-btn:hover{background:#f0f3f6}
+    .back-btn svg{width:42px;height:42px;stroke:#333;stroke-width:2.2;fill:none}
+    .page-title{font-size:39px;font-weight:850;letter-spacing:-.9px;color:#424242;white-space:nowrap}
+    .actions{display:flex;align-items:center;gap:22px;flex:0 0 auto}
+    .select-pill{
+      height:56px;min-width:220px;border:0;border-radius:30px;background:var(--blue-soft);
+      color:#2585d5;font-size:24px;font-weight:750;display:flex;align-items:center;justify-content:center;gap:24px;
+      box-shadow:0 1px 5px rgba(33,123,200,.08);position:relative;
+    }
+    .select-pill:hover{background:#dceefa}
+    .new-btn{height:56px;width:156px;border:0;border-radius:10px;background:var(--blue-strong);color:white;font-size:24px;font-weight:750;box-shadow:0 2px 7px rgba(38,95,232,.28)}
+    .new-btn:hover{filter:brightness(.96)}
+
+    .dropdown{
+      position:absolute;right:178px;top:86px;width:220px;background:#fff;border:1px solid #e3ebf4;border-radius:14px;box-shadow:0 12px 30px rgba(25,60,100,.12);
+      z-index:10;overflow:hidden;display:none;
+    }
+    .dropdown.open{display:block}
+    .dropdown button{display:block;width:100%;border:0;background:white;text-align:left;padding:16px 18px;font-size:18px;color:#3d3d3d}
+    .dropdown button:hover{background:#f3f8fc;color:#168bd8}
+
+    /* TABS */
+    .tabs{
+      display:grid;grid-template-columns:repeat(4,1fr);column-gap:66px;
+      width:1035px;margin:42px 0 38px 78px;
+    }
+    .tab{
+      border:0;background:transparent;text-align:center;position:relative;
+      font-size:34px;font-weight:850;color:#3f3f3f;padding-bottom:28px;
+    }
+    .tab::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;background:var(--blue)}
+    .tab.active::after{background:var(--orange)}
+
+    /* CARD */
+    .card{
+      width:960px;min-height:646px;margin-left:78px;background:#fff;border-radius:16px;
+      padding:62px 44px 42px;box-shadow:var(--shadow);
+      animation:fade .16s ease-out;
+    }
+    @keyframes fade{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+    .section-head{display:flex;align-items:center;gap:18px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+    .section-head .owl-logo{width:62px;height:62px;flex-basis:62px}
+    .section-title h2{font-size:39px;line-height:1.15;font-weight:850;letter-spacing:-.7px;color:#3f3f3f}
+    .section-title p{font-size:22px;margin-top:10px;color:var(--muted)}
+
+    /* MATERIALS */
+    .dropzone{
+      margin-top:34px;height:285px;border:3px dashed var(--dash);border-radius:13px;background:#fbfdff;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transition:.15s;
+    }
+    .dropzone.dragover{background:#edf8ff;border-color:#74bcec;transform:scale(1.004)}
+    .upload-circle{width:70px;height:70px;border-radius:50%;background:#e6f4ff;display:grid;place-items:center;margin-bottom:16px}
+    .upload-circle svg{width:25px;height:25px;stroke:#1f4058;stroke-width:3;fill:none}
+    .upload-main{font-size:26px;font-weight:850;color:#3f3f3f;margin-bottom:13px}
+    .upload-main span{color:#168bd8}
+    .upload-sub{font-size:20px;color:#707070}
+    #fileInput{display:none}
+    .file-list{margin-top:18px;display:none;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+    .file-row{display:flex;justify-content:space-between;gap:16px;align-items:center;padding:13px 16px;background:#fbfdff;border-bottom:1px solid var(--line);font-size:18px;color:#555}
+    .file-row:last-child{border-bottom:0}
+    .file-row strong{font-weight:750;color:#3e3e3e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .remove-file{border:0;background:#eef6fd;color:#217fc6;border-radius:8px;padding:6px 10px;font-size:16px}
+
+    /* FORMS */
+    .form-grid{margin-top:34px;display:grid;gap:22px}
+    .field label{display:block;font-size:20px;color:#555;margin-bottom:9px;font-weight:700}
+    .field input,.field textarea{
+      width:100%;border:1px solid #dfe8f1;border-radius:10px;background:#fbfdff;color:#444;
+      padding:14px 16px;font-size:20px;outline:none;
+    }
+    .field textarea{min-height:112px;resize:vertical;line-height:1.45}
+    .field input:focus,.field textarea:focus{border-color:#8cc7ee;box-shadow:0 0 0 3px rgba(45,149,223,.12)}
+    .chips{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}
+    .chip{border:1px solid #cfe2f2;background:#f4faff;color:#257fc1;border-radius:999px;padding:9px 14px;font-size:18px;font-weight:650}
+
+    .overview-box{margin-top:34px;border:1px solid var(--line);background:#fbfdff;border-radius:13px;padding:26px 28px;line-height:1.55;font-size:21px;color:#505050;min-height:300px}
+    .overview-box h3{font-size:27px;margin-bottom:12px;color:#3f3f3f}
+    .overview-box ul{margin:12px 0 0 24px}
+    .overview-box li{margin:7px 0}
+
+    .blocks{margin-top:34px;display:grid;gap:14px}
+    .block-card{border:1px solid var(--line);background:#fbfdff;border-radius:12px;padding:18px 20px;display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+    .block-card h3{font-size:23px;margin-bottom:6px;color:#3f3f3f}
+    .block-card p{font-size:18px;color:#6c6c6c;line-height:1.4}
+    .block-actions{display:flex;gap:8px;flex-shrink:0}
+    .small-btn{border:0;border-radius:8px;background:#eef6fd;color:#217fc6;font-size:16px;padding:8px 10px}
+    .add-block{height:50px;border:1px dashed #b9d5ec;border-radius:10px;background:#fbfdff;color:#168bd8;font-size:20px;font-weight:750}
+
+    .card-footer{margin-top:31px;padding-top:30px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+    .cancel-btn{width:160px;height:63px;border-radius:8px;border:1px solid #dfe7ef;background:white;color:#777;font-size:28px;font-weight:400}
+    .primary-btn{width:248px;height:63px;border:0;border-radius:7px;background:var(--blue-btn);color:white;font-size:25px;font-weight:520}
+    .primary-btn:disabled{opacity:.55;cursor:not-allowed}
+    .toast{position:fixed;right:34px;bottom:28px;background:#26384a;color:#fff;border-radius:12px;padding:15px 18px;font-size:18px;box-shadow:0 10px 25px rgba(20,40,60,.22);opacity:0;transform:translateY(10px);pointer-events:none;transition:.18s;z-index:50}
+    .toast.show{opacity:1;transform:none}
+
+    @media(max-width:1280px){
+      :root{--sidebar:320px}
+      .brand h1{font-size:30px}.brand p{font-size:24px}.menu-item{font-size:24px;gap:20px}
+      .page-title{font-size:32px}.tabs,.card{margin-left:40px}.tabs{width:calc(100vw - 460px);column-gap:34px}.tab{font-size:28px}.card{width:calc(100vw - 460px)}
+      .section-title h2{font-size:32px}
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <svg class="owl-logo" viewBox="0 0 80 80" aria-hidden="true">
+          <ellipse cx="40" cy="43" rx="25" ry="28" fill="#22a8e8" stroke="#0b6aa4" stroke-width="3"/>
+          <path d="M17 21 29 28 20 35Z" fill="#22a8e8" stroke="#0b6aa4" stroke-width="3"/>
+          <path d="M63 21 51 28 60 35Z" fill="#22a8e8" stroke="#0b6aa4" stroke-width="3"/>
+          <circle cx="30" cy="38" r="11" fill="#fff" stroke="#0b6aa4" stroke-width="3"/>
+          <circle cx="50" cy="38" r="11" fill="#fff" stroke="#0b6aa4" stroke-width="3"/>
+          <circle cx="30" cy="38" r="4" fill="#123a5a"/><circle cx="50" cy="38" r="4" fill="#123a5a"/>
+          <path d="M40 43 35 50h10Z" fill="#ffb02e" stroke="#9a5d00" stroke-width="2"/>
+          <path d="M25 62c5 5 25 5 30 0" fill="none" stroke="#0b6aa4" stroke-width="3" stroke-linecap="round"/>
+          <path d="M25 70h10M45 70h10" stroke="#0b6aa4" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <div><h1>MentorIA</h1><p>Nova Trilha</p></div>
+      </div>
+
+      <nav class="menu" aria-label="Menu principal">
+        <button class="menu-item" data-nav="home">
+          <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h5v-6h3v6h5V9.5"/></svg>Home
+        </button>
+        <button class="menu-item" data-nav="monitorar">
+          <svg viewBox="0 0 24 24"><path d="M4 5h7a3 3 0 0 1 3 3v11a3 3 0 0 0-3-3H4z"/><path d="M20 5h-7a3 3 0 0 0-3 3v11a3 3 0 0 1 3-3h7z"/></svg>Monitorar Desempenho
+        </button>
+        <button class="menu-item active" data-nav="trilhas">
+          <svg viewBox="0 0 24 24"><path d="M10 4h4"/><path d="M12 4v6"/><circle cx="12" cy="12" r="2"/><path d="M12 14v6"/><path d="M9 20h6"/></svg>Gerenciar Trilhas
+        </button>
+        <button class="menu-item exit" data-nav="sair">
+          <svg viewBox="0 0 24 24"><path d="M14 8V5a2 2 0 0 0-2-2H5v18h7a2 2 0 0 0 2-2v-3"/><path d="M10 12h10"/><path d="m17 9 3 3-3 3"/></svg>Sair
+        </button>
+      </nav>
+      <div class="sidebar-spacer"></div>
+      <div class="help">
+        <button class="menu-item" data-nav="ajuda">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.8 9a2.3 2.3 0 0 1 4.4 1c0 1.6-2.2 1.7-2.2 3.5"/><path d="M12 17h.01"/></svg>Ajuda
+        </button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="title-wrap">
+          <button class="back-btn" id="backBtn" aria-label="Voltar">
+            <svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/><path d="M9 12h12"/></svg>
+          </button>
+          <h1 class="page-title" id="pageTitle">Nova trilha de microaprendizagem</h1>
+        </div>
+        <div class="actions">
+          <button class="select-pill" id="openDropdown">Trilhas <span>▼</span></button>
+          <button class="new-btn" id="newTrailBtn">Nova</button>
+        </div>
+        <div class="dropdown" id="dropdown">
+          <button data-load="default">Nova Trilha</button>
+          <button data-load="ia">Fundamentos de IA</button>
+          <button data-load="redes">Redes de Computadores</button>
+        </div>
+      </header>
+
+      <section class="tabs" aria-label="Etapas da trilha">
+        <button class="tab active" data-tab="materiais">Materiais</button>
+        <button class="tab" data-tab="objetivos">Objetivos</button>
+        <button class="tab" data-tab="visao">Visão Geral</button>
+        <button class="tab" data-tab="blocos">Blocos</button>
+      </section>
+
+      <section class="card" id="card"></section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = {
+      currentTab: "materiais",
+      files: [],
+      title: "Nova trilha de microaprendizagem",
+      objectives: "Compreender os conceitos essenciais, praticar com atividades curtas e acompanhar a evolução da aprendizagem.",
+      audience: "Estudantes de graduação",
+      duration: "4 semanas",
+      blocks: [
+        { title: "Bloco 1: Conceitos fundamentais", desc: "Microconteúdos introdutórios, exemplos guiados e checagem rápida de compreensão." },
+        { title: "Bloco 2: Prática orientada", desc: "Exercícios curtos, feedback imediato e aplicação dos conceitos em pequenos problemas." },
+        { title: "Bloco 3: Síntese e avaliação", desc: "Revisão, atividade integradora e consolidação dos objetivos de aprendizagem." }
+      ]
+    };
+
+    const card = document.getElementById("card");
+    const toast = document.getElementById("toast");
+    const tabs = [...document.querySelectorAll(".tab")];
+    const dropdown = document.getElementById("dropdown");
+
+    const owl = `
+      <svg class="owl-logo" viewBox="0 0 80 80" aria-hidden="true">
+        <ellipse cx="40" cy="43" rx="25" ry="28" fill="#22a8e8" stroke="#0b6aa4" stroke-width="3"/>
+        <path d="M17 21 29 28 20 35Z" fill="#22a8e8" stroke="#0b6aa4" stroke-width="3"/>
+        <path d="M63 21 51 28 60 35Z" fill="#22a8e8" stroke="#0b6aa4" stroke-width="3"/>
+        <circle cx="30" cy="38" r="11" fill="#fff" stroke="#0b6aa4" stroke-width="3"/>
+        <circle cx="50" cy="38" r="11" fill="#fff" stroke="#0b6aa4" stroke-width="3"/>
+        <circle cx="30" cy="38" r="4" fill="#123a5a"/><circle cx="50" cy="38" r="4" fill="#123a5a"/>
+        <path d="M40 43 35 50h10Z" fill="#ffb02e" stroke="#9a5d00" stroke-width="2"/>
+        <path d="M25 62c5 5 25 5 30 0" fill="none" stroke="#0b6aa4" stroke-width="3" stroke-linecap="round"/>
+        <path d="M25 70h10M45 70h10" stroke="#0b6aa4" stroke-width="3" stroke-linecap="round"/>
+      </svg>`;
+
+    function showToast(message){
+      toast.textContent = message;
+      toast.classList.add("show");
+      setTimeout(() => toast.classList.remove("show"), 2100);
+    }
+
+    function header(title, subtitle){
+      return `<div class="section-head">${owl}<div class="section-title"><h2>${title}</h2><p>${subtitle}</p></div></div>`;
+    }
+
+    function render(){
+      tabs.forEach(t => t.classList.toggle("active", t.dataset.tab === state.currentTab));
+      if(state.currentTab === "materiais") renderMaterials();
+      if(state.currentTab === "objetivos") renderObjectives();
+      if(state.currentTab === "visao") renderOverview();
+      if(state.currentTab === "blocos") renderBlocks();
+    }
+
+    function renderMaterials(){
+      card.innerHTML = `
+        ${header("Carregue seus arquivos didáticos (opcional)", "Arquivos textuais no formato PDF.")}
+        <label class="dropzone" id="dropzone" for="fileInput">
+          <div class="upload-circle"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 7v5l3 2"/></svg></div>
+          <div class="upload-main"><span>Clique para fazer o upload</span> ou arraste e solte aqui</div>
+          <div class="upload-sub">Tamanho máximo: 50 MB</div>
+        </label>
+        <input id="fileInput" type="file" accept="application/pdf,.pdf" multiple />
+        <div class="file-list" id="fileList"></div>
+        <div class="card-footer">
+          <button class="cancel-btn" id="cancelBtn">Cancelar</button>
+          <button class="primary-btn" id="readBtn">Ler arquivos</button>
+        </div>`;
+
+      const input = document.getElementById("fileInput");
+      const dz = document.getElementById("dropzone");
+      input.addEventListener("change", e => addFiles(e.target.files));
+      ["dragenter","dragover"].forEach(ev => dz.addEventListener(ev, e => {e.preventDefault(); dz.classList.add("dragover")}));
+      ["dragleave","drop"].forEach(ev => dz.addEventListener(ev, e => {e.preventDefault(); dz.classList.remove("dragover")}));
+      dz.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+      document.getElementById("readBtn").onclick = () => {
+        showToast(state.files.length ? "Arquivos lidos localmente nesta demonstração." : "Nenhum arquivo selecionado. Etapa opcional.");
+        state.currentTab = "objetivos"; render();
+      };
+      document.getElementById("cancelBtn").onclick = () => { state.files=[]; updateFileList(); showToast("Seleção cancelada."); };
+      updateFileList();
+    }
+
+    function addFiles(files){
+      [...files].filter(f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")).forEach(f => {
+        if(f.size <= 50 * 1024 * 1024) state.files.push(f);
+      });
+      updateFileList();
+      showToast("Arquivo(s) adicionados localmente.");
+    }
+
+    function updateFileList(){
+      const list = document.getElementById("fileList");
+      if(!list) return;
+      list.style.display = state.files.length ? "block" : "none";
+      list.innerHTML = state.files.map((f,i)=>`
+        <div class="file-row"><strong>${f.name}</strong><span>${(f.size/1024/1024).toFixed(2)} MB</span><button class="remove-file" data-remove="${i}">Remover</button></div>
+      `).join("");
+      list.querySelectorAll("[data-remove]").forEach(btn => btn.onclick = () => { state.files.splice(+btn.dataset.remove,1); updateFileList(); });
+    }
+
+    function renderObjectives(){
+      card.innerHTML = `
+        ${header("Defina os objetivos da trilha", "Informe o propósito pedagógico da microaprendizagem.")}
+        <div class="form-grid">
+          <div class="field"><label>Título da trilha</label><input id="trailTitle" value="${state.title}"></div>
+          <div class="field"><label>Objetivos de aprendizagem</label><textarea id="objectives">${state.objectives}</textarea></div>
+          <div class="field"><label>Público-alvo</label><input id="audience" value="${state.audience}"></div>
+          <div class="field"><label>Duração estimada</label><input id="duration" value="${state.duration}"></div>
+          <div class="chips"><span class="chip">Microconteúdos</span><span class="chip">Feedback rápido</span><span class="chip">Avaliação formativa</span></div>
+        </div>
+        <div class="card-footer"><button class="cancel-btn" data-prev>Voltar</button><button class="primary-btn" data-next>Continuar</button></div>`;
+      bindForm();
+    }
+
+    function bindForm(){
+      document.querySelector("[data-next]").onclick = () => {
+        state.title = document.getElementById("trailTitle")?.value || state.title;
+        state.objectives = document.getElementById("objectives")?.value || state.objectives;
+        state.audience = document.getElementById("audience")?.value || state.audience;
+        state.duration = document.getElementById("duration")?.value || state.duration;
+        document.getElementById("pageTitle").textContent = state.title;
+        state.currentTab = "visao"; render();
+      };
+      document.querySelector("[data-prev]").onclick = () => { state.currentTab = "materiais"; render(); };
+    }
+
+    function renderOverview(){
+      card.innerHTML = `
+        ${header("Revise a visão geral", "Resumo gerado a partir das informações preenchidas.")}
+        <div class="overview-box">
+          <h3>${state.title}</h3>
+          <p><strong>Público-alvo:</strong> ${state.audience}</p>
+          <p><strong>Duração estimada:</strong> ${state.duration}</p>
+          <p><strong>Objetivos:</strong> ${state.objectives}</p>
+          <ul>
+            <li>${state.files.length} arquivo(s) PDF selecionado(s).</li>
+            <li>${state.blocks.length} blocos de microaprendizagem planejados.</li>
+            <li>Navegação 100% estática: roda no navegador, sem servidor.</li>
+          </ul>
+        </div>
+        <div class="card-footer"><button class="cancel-btn" data-prev>Voltar</button><button class="primary-btn" data-next>Gerar blocos</button></div>`;
+      document.querySelector("[data-prev]").onclick = () => { state.currentTab = "objetivos"; render(); };
+      document.querySelector("[data-next]").onclick = () => { state.currentTab = "blocos"; render(); };
+    }
+
+    function renderBlocks(){
+      card.innerHTML = `
+        ${header("Organize os blocos da trilha", "Edite, adicione ou remova blocos de microaprendizagem.")}
+        <div class="blocks" id="blocks">
+          ${state.blocks.map((b,i)=>`
+            <div class="block-card">
+              <div><h3>${b.title}</h3><p>${b.desc}</p></div>
+              <div class="block-actions"><button class="small-btn" data-edit="${i}">Editar</button><button class="small-btn" data-del="${i}">Excluir</button></div>
+            </div>`).join("")}
+          <button class="add-block" id="addBlock">+ Adicionar bloco</button>
+        </div>
+        <div class="card-footer"><button class="cancel-btn" data-prev>Voltar</button><button class="primary-btn" id="saveTrail">Salvar trilha</button></div>`;
+      document.getElementById("addBlock").onclick = () => { state.blocks.push({title:`Bloco ${state.blocks.length+1}: Novo tópico`, desc:"Descreva o microconteúdo, a atividade e o critério de conclusão."}); renderBlocks(); };
+      document.querySelectorAll("[data-del]").forEach(btn => btn.onclick = () => { state.blocks.splice(+btn.dataset.del,1); renderBlocks(); });
+      document.querySelectorAll("[data-edit]").forEach(btn => btn.onclick = () => {
+        const i = +btn.dataset.edit;
+        const title = prompt("Título do bloco:", state.blocks[i].title);
+        if(title !== null) state.blocks[i].title = title;
+        const desc = prompt("Descrição do bloco:", state.blocks[i].desc);
+        if(desc !== null) state.blocks[i].desc = desc;
+        renderBlocks();
+      });
+      document.querySelector("[data-prev]").onclick = () => { state.currentTab = "visao"; render(); };
+      document.getElementById("saveTrail").onclick = () => showToast("Trilha salva localmente nesta demonstração.");
+    }
+
+    tabs.forEach(tab => tab.addEventListener("click", () => { state.currentTab = tab.dataset.tab; render(); }));
+    document.querySelectorAll(".menu-item").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll(".menu-item").forEach(b => b.classList.remove("active"));
+      if(btn.dataset.nav === "trilhas") btn.classList.add("active");
+      showToast(btn.textContent.trim());
+    }));
+    document.getElementById("backBtn").onclick = () => {
+      const order = ["materiais","objetivos","visao","blocos"];
+      const idx = order.indexOf(state.currentTab);
+      state.currentTab = idx > 0 ? order[idx-1] : "materiais";
+      render();
+    };
+    document.getElementById("openDropdown").onclick = () => dropdown.classList.toggle("open");
+    document.addEventListener("click", e => {
+      if(!e.target.closest("#openDropdown") && !e.target.closest("#dropdown")) dropdown.classList.remove("open");
+    });
+    dropdown.querySelectorAll("button").forEach(btn => btn.onclick = () => {
+      const presets = {
+        default:["Nova trilha de microaprendizagem","Compreender os conceitos essenciais, praticar com atividades curtas e acompanhar a evolução da aprendizagem."],
+        ia:["Fundamentos de IA","Identificar conceitos introdutórios de IA, reconhecer usos responsáveis e praticar prompts didáticos."],
+        redes:["Redes de Computadores","Compreender transmissão, propagação, filas, perdas e análise de caminhos em redes."]
+      };
+      [state.title,state.objectives] = presets[btn.dataset.load];
+      document.getElementById("pageTitle").textContent = state.title;
+      dropdown.classList.remove("open");
+      showToast("Trilha carregada.");
+      render();
+    });
+    document.getElementById("newTrailBtn").onclick = () => {
+      state.currentTab = "materiais"; state.files=[]; state.title="Nova trilha de microaprendizagem";
+      document.getElementById("pageTitle").textContent = state.title;
+      render(); showToast("Nova trilha iniciada.");
+    };
+
+    render();
+  </script>
+</body>
+</html>

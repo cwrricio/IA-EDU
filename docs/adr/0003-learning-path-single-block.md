@@ -1,7 +1,7 @@
 # Learning Path holds a single Block; Profile set by the Diagnostic Quiz only
 
 ---
-Status: accepted
+Status: superseded by ADR-0010 (a Path now holds many Blocks; the code's content_item is a Block; Diagnostic/Profile are per Block)
 ---
 
 We resolved the core domain structure that the earlier glossary left contradictory.

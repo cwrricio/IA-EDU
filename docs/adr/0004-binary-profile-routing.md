@@ -1,7 +1,7 @@
 # Three Profiles, but binary routing at runtime
 
 ---
-Status: accepted
+Status: accepted (rescoped by ADR-0010 — binary routing is now decided per Block; Alta's skip target is the Block Summary, not the Path Recap)
 ---
 
 The Profile has three values (Alta habilidade / Regular-Progressivo / Dificuldade), set solely by the Diagnostic Quiz via deterministic percentage bands (≥90% / 60–89% / <60% — see [ADR-0003](0003-learning-path-single-block.md)). But **at runtime those three values drive only two journeys**:

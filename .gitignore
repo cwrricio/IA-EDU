@@ -14,6 +14,7 @@ dist-ssr
 .vite
 .env
 
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
@@ -27,3 +28,4 @@ dist-ssr
 
 __pycache__
 database.json
+venv/

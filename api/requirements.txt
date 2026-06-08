@@ -1,5 +1,24 @@
-groq==1.0.0
-PyPDF2==3.0.1
-python-multipart==0.0.22
-oracledb>=2.2.0
+# MentorIA API — Python deps (Postgres + OpenAI BYO stack, ADR-0011/0012/0013)
+# Resolved the prior merge conflict and migrated off Groq/Oracle.
+fastapi>=0.111.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
 python-dotenv>=1.0.1
+
+# Database (Postgres — ADR-0012)
+SQLAlchemy>=2.0.30
+psycopg[binary]>=3.2.0
+
+# Auth (ADR-0013)
+PyJWT>=2.9.0
+argon2-cffi>=23.1.0
+cryptography>=43.0.0          # encrypt BYO API keys at rest (ADR-0011)
+
+# LLM (OpenAI-first, provider-abstracted — ADR-0011)
+openai>=1.40.0
+
+# Object storage (MinIO — ADR-0012)
+minio>=7.2.0
+
+# Documents
+pypdf>=4.2.0
