@@ -1,8 +1,10 @@
 # Profile is scoped per Learning Path, not per Block
 
 ---
-Status: accepted
+Status: accepted (reassessment mechanism revised by ADR-0003)
 ---
+
+> **Amendment (ADR-0003):** the "reassessable via accumulated Evaluative-Quiz results" mechanism below is **superseded**. A Learning Path now holds a single Block, so there is nothing to accumulate across; the Profile is set **solely by the Diagnostic Quiz** and re-evaluated only at the next Path's Diagnostic. The core decision here — one Diagnostic per Path, no per-Block re-diagnosis — still stands.
 
 The original vision document (VISAO_GERAL.md §4.1 and "Categorização dos Estudantes") placed a Diagnostic Quiz at the start of **every Block** and re-profiled the Learner on each one. We deliberately changed this: the **Diagnostic Quiz runs once per Learning Path** (at entry) and initializes a **Path-scoped Profile** (Alta habilidade / Regular-Progressivo / Dificuldade). The Profile is *reassessable* — accumulated **Evaluative Quiz** results across Blocks can promote or demote it — but there is **no per-Block re-diagnosis**.
 

@@ -1,8 +1,10 @@
 # Tech stack: uv + Agno + Llama-3.3-70B via Groq
 
 ---
-Status: accepted
+Status: accepted (agent topology revised by ADR-0005)
 ---
+
+> **Amendment (ADR-0005):** the "**two Agents** (Authoring, Runtime)" framing below is **revised**. Once Profile assignment and the regeneration trigger became fully deterministic (ADR-0003/0004), the Runtime Agent collapsed into a deterministic **Runtime Orchestrator** (no LLM). The system now builds **one Agent** (Authoring) on Agno; the stack choices (uv, Agno, Groq) are unchanged.
 
 MentorIA is a Python project. We manage dependencies and the virtualenv with **uv** (lockfile + fast resolver), build the two Agents (Authoring, Runtime) on the **Agno** multi-agent framework, and run inference on **Llama-3.3-70B-Versatile served by Groq**. The framework is model-agnostic, so the provider can be swapped without rewriting agent logic.
 
