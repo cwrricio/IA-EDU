@@ -27,3 +27,19 @@ def score_quiz(selected, answer_key):
         return 0
     correct = sum(1 for s, k in zip(selected, answer_key) if s == k)
     return correct / len(answer_key) * 100
+
+
+def transition(state, event, profile=None, passed=None):
+    """Run-state machine for a Learner in a Block (ADR-0010)."""
+    if state == "not_started" and event == "diagnosed":
+        return "skipped_alta" if profile == "alta" else "in_content"
+    if state == "in_content" and event == "finished_content":
+        return "awaiting_evaluative"
+    if state == "awaiting_evaluative" and event == "evaluated":
+        return "passed" if passed else "regenerating"
+    if state == "regenerating" and event == "retook":
+        return "awaiting_evaluative"          # unbounded loop (ADR-0007)
+    if state in ("passed", "skipped_alta") and event == "viewed_summary":
+        return "completed"
+    return state
+
