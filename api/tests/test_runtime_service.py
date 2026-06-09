@@ -1,0 +1,83 @@
+"""Runtime service — integration (real Postgres) through the public interface (#10/#11)."""
+from sqlalchemy import text
+
+from services.db import engine
+from services.runtime_service import submit_diagnostic, submit_evaluative, regenerate
+
+
+def test_diagnostic_all_correct_bands_alta_and_persists(scenario):
+    result = submit_diagnostic(scenario["enrollment"], scenario["block"], [0, 1, 2, 3])
+
+    assert result["profile"] == "alta"
+    assert result["route"] == "skip"
+
+    with engine.connect() as conn:
+        band = conn.execute(
+            text("SELECT band FROM block_profiles WHERE enrollment_id=:e AND block_id=:b"),
+            {"e": scenario["enrollment"], "b": scenario["block"]},
+        ).scalar()
+    assert band == "alta"
+
+
+def test_passing_evaluative_records_passed_attempt(scenario):
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])  # dificuldade -> traverses
+    result = submit_evaluative(scenario["enrollment"], scenario["block"], [0] * 10)  # all correct -> pass
+
+    assert result["passed"] is True
+    assert result["state"] == "passed"
+
+    with engine.connect() as conn:
+        n = conn.execute(text(
+            "SELECT count(*) FROM attempts WHERE enrollment_id=:e AND block_id=:b AND passed=true"),
+            {"e": scenario["enrollment"], "b": scenario["block"]}).scalar()
+    assert n == 1
+
+
+def test_failing_evaluative_regenerates_and_is_unbounded(scenario):
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])
+    r1 = submit_evaluative(scenario["enrollment"], scenario["block"], [1] * 10)  # all wrong -> fail
+    assert r1["passed"] is False
+    assert r1["state"] == "regenerating"
+
+    r2 = submit_evaluative(scenario["enrollment"], scenario["block"], [1] * 10)  # fail again — no cap
+    assert r2["cycle"] == 1  # second attempt; unbounded loop continues
+
+    with engine.connect() as conn:
+        n = conn.execute(text(
+            "SELECT count(*) FROM attempts WHERE enrollment_id=:e AND block_id=:b AND passed=false"),
+            {"e": scenario["enrollment"], "b": scenario["block"]}).scalar()
+    assert n == 2
+
+
+def test_regeneration_persists_snapshot_and_approach(scenario):
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])
+    submit_evaluative(scenario["enrollment"], scenario["block"], [1] * 10)  # fail -> regenerating
+
+    res = regenerate(scenario["enrollment"], scenario["block"],
+                     lambda tried: {"approach": "mundo-real", "block": {"conteudo": [{"titulo": "X"}]}})
+    assert res["approach"] == "mundo-real"
+
+    with engine.connect() as conn:
+        row = conn.execute(text(
+            """SELECT approach_description, content_snapshot FROM attempts
+               WHERE enrollment_id=:e AND block_id=:b AND content_snapshot IS NOT NULL
+               ORDER BY cycle_number DESC LIMIT 1"""),
+            {"e": scenario["enrollment"], "b": scenario["block"]}).mappings().first()
+    assert row["approach_description"] == "mundo-real"
+    assert row["content_snapshot"]["conteudo"][0]["titulo"] == "X"
+
+
+def test_regeneration_passes_prior_approaches_to_diversify(scenario):
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])
+    submit_evaluative(scenario["enrollment"], scenario["block"], [1] * 10)
+    regenerate(scenario["enrollment"], scenario["block"],
+               lambda tried: {"approach": "passo-a-passo", "block": {}})
+
+    seen = {}
+
+    def gen(tried):
+        seen["tried"] = tried
+        return {"approach": "mundo-real", "block": {}}
+
+    regenerate(scenario["enrollment"], scenario["block"], gen)
+    assert "passo-a-passo" in seen["tried"]  # sanfona: don't repeat a failed approach
