@@ -1,10 +1,13 @@
 """Authoring endpoints (#7 / ADR-0010): generate a Path's Blocks (one per topic),
 and read them back. Educator-only + ownership-enforced (ADR-0013)."""
-from fastapi import APIRouter, Body, Depends, HTTPException
+import io
+
+from fastapi import APIRouter, Body, Depends, HTTPException, UploadFile, File
+from pypdf import PdfReader
 
 from services.auth import require_role, get_current_user
 from services.db import fetch_one, fetch_all
-from services.authoring_agent import AuthoringAgent
+from services.authoring_agent import AuthoringAgent, educator_agent
 from services import authoring_service
 
 router = APIRouter(prefix="/api", tags=["authoring"])
@@ -32,6 +35,64 @@ def _require_block_owner(block_id: int, user: dict):
         raise HTTPException(status_code=404, detail="Bloco não encontrado")
     if owner["created_by"] != user["id"]:
         raise HTTPException(status_code=403, detail="Você não é o dono deste bloco")
+
+
+@router.post("/sources")
+async def upload_source(file: UploadFile = File(...), agent: AuthoringAgent = Depends(educator_agent)):
+    """Upload material (Source) → extract text → the Agent analyzes it (#22). The analysis
+    becomes the context for suggesting Objectives/Topics. (MinIO persistence: #9/#22.)"""
+    raw = await file.read()
+    try:
+        if (file.filename or "").lower().endswith(".pdf"):
+            text_content = "".join((p.extract_text() or "") + "\n" for p in PdfReader(io.BytesIO(raw)).pages)
+        else:
+            text_content = raw.decode("utf-8", errors="ignore")
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Não foi possível ler o arquivo: {e}")
+    analysis = await agent.analyze_source(text_content)
+    return {"filename": file.filename, "analysis": analysis, "chars": len(text_content)}
+
+
+@router.get("/paths/{path_id}")
+async def get_path_detail(path_id: int, user: dict = Depends(require_role("educator"))):
+    """Draft detail for the authoring wizard (title/status/objectives/topics)."""
+    _require_path_owner(path_id, user)
+    detail = authoring_service.get_path_detail(path_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Trilha não encontrada")
+    return detail
+
+
+@router.post("/paths/{path_id}/suggest-objectives")
+async def suggest_objectives(path_id: int, data: dict = Body(default={}),
+                             user: dict = Depends(require_role("educator")), agent: AuthoringAgent = Depends(educator_agent)):
+    _require_path_owner(path_id, user)
+    return await agent.propose_objectives(data.get("context", ""))
+
+
+@router.put("/paths/{path_id}/objectives")
+async def save_objectives(path_id: int, data: dict = Body(...), user: dict = Depends(require_role("educator"))):
+    _require_path_owner(path_id, user)
+    return authoring_service.save_objectives(path_id, data.get("objectives") or [])
+
+
+@router.post("/paths/{path_id}/suggest-topics")
+async def suggest_topics(path_id: int, data: dict = Body(default={}),
+                         user: dict = Depends(require_role("educator")), agent: AuthoringAgent = Depends(educator_agent)):
+    _require_path_owner(path_id, user)
+    return await agent.derive_summary(data.get("context", ""), data.get("objectives", ""))
+
+
+@router.put("/paths/{path_id}/topics")
+async def save_topics(path_id: int, data: dict = Body(...), user: dict = Depends(require_role("educator"))):
+    _require_path_owner(path_id, user)
+    return authoring_service.save_topics(path_id, data.get("topics") or [])
+
+
+@router.post("/paths/{path_id}/publish")
+async def publish_path(path_id: int, user: dict = Depends(require_role("educator"))):
+    _require_path_owner(path_id, user)
+    return authoring_service.publish_path(path_id)
 
 
 @router.post("/paths")

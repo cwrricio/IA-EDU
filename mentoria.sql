@@ -101,6 +101,7 @@ CREATE TABLE learning_paths (
     source_id          BIGINT      REFERENCES sources(id),
     title              TEXT        NOT NULL,
     description        TEXT,
+    status             TEXT        NOT NULL DEFAULT 'draft',      -- draft | published (Curation Gate)
     forked_from_path_id BIGINT     REFERENCES learning_paths(id), -- ADR-0006 lineage
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );

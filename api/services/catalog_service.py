@@ -6,7 +6,7 @@ from services.db import fetch_all
 def educator_paths(educator_id: int):
     """Learning Paths whose Course is owned by this Educator, with counts."""
     return fetch_all(
-        """SELECT lp.id, lp.title, c.title AS course_title,
+        """SELECT lp.id, lp.title, lp.status, c.title AS course_title,
                   (SELECT count(*) FROM blocks b  WHERE b.learning_path_id = lp.id) AS block_count,
                   (SELECT count(*) FROM classes cl WHERE cl.learning_path_id = lp.id) AS class_count
            FROM learning_paths lp

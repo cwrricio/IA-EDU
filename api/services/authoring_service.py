@@ -59,6 +59,52 @@ def persist_block(conn, path_id, sort_order, topic_id, title, block_json):
     return block_id, n
 
 
+def save_objectives(path_id: int, objectives):
+    """Replace a Path's specific objectives with the educator-edited list (Curation Gate)."""
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM objectives_specific WHERE learning_path_id=:p"), {"p": path_id})
+        for i, o in enumerate(objectives or []):
+            if str(o).strip():
+                conn.execute(text(
+                    "INSERT INTO objectives_specific (learning_path_id, sort_order, body) VALUES (:p,:o,:b)"),
+                    {"p": path_id, "o": i, "b": str(o).strip()})
+    return {"saved": len([o for o in (objectives or []) if str(o).strip()])}
+
+
+def save_topics(path_id: int, topics):
+    """Replace a Path's Summary topics with the educator-edited list (each = a Block)."""
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM summary_topics WHERE learning_path_id=:p"), {"p": path_id})
+        for i, tp in enumerate(topics or []):
+            if str(tp).strip():
+                conn.execute(text(
+                    "INSERT INTO summary_topics (learning_path_id, sort_order, title) VALUES (:p,:o,:t)"),
+                    {"p": path_id, "o": i, "t": str(tp).strip()})
+    return {"saved": len([t for t in (topics or []) if str(t).strip()])}
+
+
+def publish_path(path_id: int):
+    """Curation Gate: mark the Path published (its Blocks become the live Base Version)."""
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE learning_paths SET status='published' WHERE id=:p"), {"p": path_id})
+    return {"status": "published"}
+
+
+def get_path_detail(path_id: int):
+    """Draft/working detail for the authoring wizard: title, status, objectives, topics."""
+    with engine.connect() as conn:
+        path = conn.execute(text(
+            "SELECT id, title, status FROM learning_paths WHERE id=:p"), {"p": path_id}).mappings().first()
+        if not path:
+            return None
+        objectives = [r[0] for r in conn.execute(text(
+            "SELECT body FROM objectives_specific WHERE learning_path_id=:p ORDER BY sort_order"), {"p": path_id}).all()]
+        topics = conn.execute(text(
+            "SELECT id, title, depth FROM summary_topics WHERE learning_path_id=:p ORDER BY sort_order"), {"p": path_id}).mappings().all()
+    return {"id": path["id"], "title": path["title"], "status": path["status"],
+            "objectives": objectives, "topics": [dict(t) for t in topics]}
+
+
 def get_block_slides(block_id: int):
     """A Block's slides (editable Base Version) for the educator. None if missing."""
     with engine.connect() as conn:
