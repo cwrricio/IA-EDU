@@ -6,7 +6,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import LoginPage from "./pages/login-page";
-import HomePage from "./pages/home-page";
+import HomePage from "./pages/home"; // migrated (#19)
 import ProfessorPage from "./pages/professor";
 import TrilhasPage from "./pages/trilhas-page";
 import SlidesPage from "./pages/slides";

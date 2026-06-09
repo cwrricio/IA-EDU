@@ -16,6 +16,7 @@ from controllers.course_metadata import router as course_metadata_router
 from controllers.keys import router as keys_router
 from controllers.authoring import router as authoring_router
 from controllers.runtime import router as runtime_router
+from controllers.catalog import router as catalog_router
 
 app = FastAPI(title="IA-EDU API")
 
@@ -62,6 +63,7 @@ app.include_router(course_metadata_router)
 app.include_router(keys_router)
 app.include_router(authoring_router)
 app.include_router(runtime_router)
+app.include_router(catalog_router)
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

@@ -36,7 +36,7 @@ volume to re-apply: `docker compose down -v`).
 | 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
 | 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD** (32 tests): state machine, endpoints, **regeneration on the educator key** (sanfona). #12 image-ON pending #9 |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
-| 8 | Migrate front to the new design system | #17–#22 | **#17 done**; **#18 Login** + **#21 Perfil** migrated & wired to the real API (verified). #19 home/nav, #20 player, #21 Geração/Monitorar, #22 upload next |
+| 8 | Migrate front to the new design system | #17–#22 | **#17 done**; **#18 Login**, **#19 Home**, **#21 Perfil** migrated & wired to the real API (verified). Post-login flow goes 100% to the new front. #20 player, #21 Geração/Monitorar, #22 upload next |
 
 Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done**),
 #23 pedagogy review.
@@ -76,9 +76,17 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
   (secret never shown — masked metadata only). One functional image toggle; the second
   (regeneration) is pending the #12 image-ON path (#9).
 - **Dev note:** the API CORS allows only `http://localhost:5173`, so run the front on **5173**.
-- Remaining: #19 learner home + Path→Blocks nav (needs a learner read endpoint), #20 Block Player
-  (wire to the runtime GET/submit/regenerate), #21 Geração (generate-blocks) + Monitorar (needs a
-  class-analytics endpoint), #22 Upload/Source.
+### #19 Home — migrated & wired (verified)
+- **Backend (TDD, 44 tests):** `controllers/catalog.py` + `services/catalog_service.py` —
+  `GET /api/my/paths` (educator's own Learning Paths + block/class counts, from Postgres) and
+  `GET /api/my/enrollments` (learner's enrolled Paths). Identity from JWT; 403 wrong-role, 401 no token.
+  The legacy `controllers/course.py` (`/courses*`, on `database.json`) is **not** used by the new front.
+- **Front (`pages/home`):** role-aware landing — educator sees their trilha cards (real counts),
+  learner sees enrolled paths. Login now redirects here; `EducatorShell` nav shows **only migrated
+  screens** (Home, Perfil) so nothing falls through to the old front.
+- Remaining: #20 Block Player (wire to the runtime GET/submit/regenerate), #21 Geração
+  (generate-blocks) + Monitorar (needs a class-analytics endpoint), #22 Upload/Source. Path→Block
+  navigation lands when the player (#20) does.
 
 ### #2 — Seed import (done)
 - `api/scripts/seed_from_json.py` imports `database.json` → Postgres (run:

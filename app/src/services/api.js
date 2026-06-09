@@ -384,6 +384,10 @@ const api = {
   getImagePrefs: async () => (await axios.get(`${API_URL}/image-prefs`)).data,
   setImagePrefs: async (generate_images) =>
     (await axios.post(`${API_URL}/image-prefs`, { generate_images })).data,
+
+  // --- catalog (#19): caller's own paths / enrolled paths, from Postgres ---
+  getMyPaths: async () => (await axios.get(`${API_URL}/my/paths`)).data.paths,
+  getMyEnrollments: async () => (await axios.get(`${API_URL}/my/enrollments`)).data.enrollments,
 };
 
 export default api;

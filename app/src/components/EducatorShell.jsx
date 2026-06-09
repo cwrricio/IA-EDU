@@ -4,12 +4,10 @@ import { useNavigate } from "react-router-dom";
 import { Shell } from "../ui";
 import { currentUser, clearSession } from "../services/api";
 
-const NAV_ROUTE = {
-  "Home": "/home",
-  "Gerenciar Trilhas": "/trilhas",
-  "Monitorar Desempenho": "/painel",
-  "Perfil": "/perfil",
-};
+// Only migrated screens appear in the nav (no fall-through to the old front).
+// Add entries here as #21/#22 screens land.
+const NAV = [["Home", "home"], ["Perfil", "user"]];
+const NAV_ROUTE = { "Home": "/home", "Perfil": "/perfil" };
 
 export default function EducatorShell({ active, children }) {
   const navigate = useNavigate();
@@ -17,6 +15,7 @@ export default function EducatorShell({ active, children }) {
   return (
     <Shell
       active={active}
+      nav={NAV}
       name={user.username || "Educador"}
       role={user.role === "learner" ? "aluno" : "professor"}
       onNav={(label) => NAV_ROUTE[label] && navigate(NAV_ROUTE[label])}
