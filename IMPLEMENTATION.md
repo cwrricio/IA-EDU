@@ -31,9 +31,9 @@ volume to re-apply: `docker compose down -v`).
 |---|------|--------|--------|
 | 1 | Dockerize stack (API + web + Postgres + MinIO) | #1 | **done** (web container deferred) |
 | 2 | Postgres schema + seed import from `database.json` | #2 | **done** |
-| 3 | JWT auth (argon2) + role/ownership enforcement | #3, #4 | in progress — **next** |
-| 4 | Educator BYO key + provider-abstracted OpenAI client | #5, #6 | pending |
-| 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | pending |
+| 3 | JWT auth (argon2) + role/ownership enforcement | #3, #4 | login **done**; enforcement applied per-controller as they migrate |
+| 4 | Educator BYO key + provider-abstracted OpenAI client | #5, #6 | **done** |
+| 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | in progress — **next** |
 | 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11 | pending |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
 | 8 | Migrate front to the new design system | #17–#22 | **started** (`app/src/ui/` foundation) |
@@ -70,10 +70,26 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
   classes=3, enrollments=7. Passwords argon2id; roles mapped (admin/learner/educator);
   quizzes carry questions+alternatives; enrollment_progress timestamps set.
 
+### #3 — Auth (login done)
+- `services/db.py` (SQLAlchemy-Core Postgres layer), `services/auth.py` (argon2 verify,
+  JWT access/refresh, `get_current_user`/`require_role`), `login_service` on Postgres,
+  `controllers/auth` (`/login` tokens, `/refresh`, `/me`). Verified end-to-end.
+- Enforcement (#4): applied per-controller as each migrates (already on the generation
+  endpoints — educator-only, token identity). Legacy JSON controllers (progress/course)
+  still take body `user_id`; cleaned up when rebuilt on Postgres.
+
+### #5+#6 — Educator BYO key + OpenAI client (done)
+- `services/crypto.py` (Fernet), `services/keys_service.py`, `controllers/keys.py`
+  (educator-only `/keys`, `/keys/validate`, `/image-prefs`).
+- `services/llm_service.py`: **OpenAI** client (Groq removed); `LLMService.for_educator()`
+  + `educator_llm` dependency. Generation controllers route to the educator key.
+- **Verified:** no key → 400; learner → 403; key stored Fernet-encrypted (never returned);
+  generation with key → 200.
+
 ## Next step
-**Task 3 / Issues #3+#4** — JWT auth: DB-backed login with argon2 verify, issue access+refresh
-tokens, derive identity from the token (remove `user_id` from request bodies), server-side
-role/ownership enforcement.
+**Task 5 / Issue #7** — authoring pipeline on the new model: each Summary topic → a Block
+with its own Diagnostic (coverage-sized ~20–30) + Evaluative + new Block Summary stage;
+persist generated blocks/slides into Postgres (move generation off the JSON controllers).
 
 ## Known cleanup owed (not blocking)
 - Merge conflicts still open in `package-lock.json` (root) and `.gitignore`
