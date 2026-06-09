@@ -33,8 +33,8 @@ volume to re-apply: `docker compose down -v`).
 | 2 | Postgres schema + seed import from `database.json` | #2 | **done** |
 | 3 | JWT auth (argon2) + role/ownership enforcement | #3, #4 | login **done**; enforcement applied per-controller as they migrate |
 | 4 | Educator BYO key + provider-abstracted OpenAI client | #5, #6 | **done** |
-| 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **code-complete** — awaiting real-key e2e verification |
-| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11 | pending |
+| 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
+| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11 | in progress — **next** |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
 | 8 | Migrate front to the new design system | #17–#22 | **started** (`app/src/ui/` foundation) |
 
