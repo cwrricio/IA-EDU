@@ -59,6 +59,57 @@ def persist_block(conn, path_id, sort_order, topic_id, title, block_json):
     return block_id, n
 
 
+def get_block_slides(block_id: int):
+    """A Block's slides (editable Base Version) for the educator. None if missing."""
+    with engine.connect() as conn:
+        block = conn.execute(text(
+            "SELECT id, title FROM blocks WHERE id=:b"), {"b": block_id}).mappings().first()
+        if not block:
+            return None
+        slides = conn.execute(text(
+            """SELECT id, sort_order, stage_type, title, body, bullets
+               FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
+    return {"block": dict(block), "slides": [dict(s) for s in slides]}
+
+
+def save_block_slides(block_id: int, slides):
+    """Persist edited slide title/body (the Base Version). Only the given slide ids,
+    scoped to this block. Returns how many were updated."""
+    n = 0
+    with engine.begin() as conn:
+        for s in slides or []:
+            if "id" not in s:
+                continue
+            r = conn.execute(text(
+                """UPDATE slides SET title=:t, body=:b
+                   WHERE id=:id AND block_id=:blk"""),
+                {"t": s.get("title"), "b": s.get("body"), "id": s["id"], "blk": block_id})
+            n += r.rowcount
+    return {"updated": n}
+
+
+def create_path(educator_id: int, title: str, objectives=None, topics=None):
+    """Create a new Trilha owned by the Educator: a Course + Learning Path, its
+    specific objectives, and the Summary topics (each becomes a Block on generation)."""
+    with engine.begin() as conn:
+        course_id = conn.execute(
+            text("INSERT INTO courses (title, created_by) VALUES (:t,:u) RETURNING id"),
+            {"t": title, "u": educator_id}).scalar()
+        path_id = conn.execute(
+            text("INSERT INTO learning_paths (course_id, title) VALUES (:c,:t) RETURNING id"),
+            {"c": course_id, "t": title}).scalar()
+        for i, o in enumerate(objectives or []):
+            conn.execute(text(
+                "INSERT INTO objectives_specific (learning_path_id, sort_order, body) VALUES (:p,:o,:b)"),
+                {"p": path_id, "o": i, "b": o})
+        for i, tp in enumerate(topics or []):
+            conn.execute(text(
+                "INSERT INTO summary_topics (learning_path_id, sort_order, title) VALUES (:p,:o,:t)"),
+                {"p": path_id, "o": i, "t": tp})
+    return {"path_id": path_id, "course_id": course_id,
+            "topics_created": len(topics or []), "objectives_created": len(objectives or [])}
+
+
 async def generate_path_blocks(path_id: int, llm, context: str = "", limit: int = None):
     """Regenerate Blocks of a Path from its Summary topics. Replaces existing blocks.
     `limit` caps how many topics are generated (preview / cheaper test)."""

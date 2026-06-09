@@ -36,7 +36,7 @@ volume to re-apply: `docker compose down -v`).
 | 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
 | 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD** (32 tests): state machine, endpoints, **regeneration on the educator key** (sanfona). #12 image-ON pending #9 |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
-| 8 | Migrate front to the new design system | #17–#22 | **#17, #18 Login, #19 Home, #20 Block Player, #21 Perfil + Gerenciar Trilhas** migrated & wired to the real API (verified). #21 Geração/Monitorar, #22 upload next |
+| 8 | Migrate front to the new design system | #17–#22 | **#17, #18 Login, #19 Home, #20 Block Player, #21 Perfil/Gerenciar Trilhas/Geração/Canva editor** migrated & wired (verified). #21 Monitorar + #22 upload next |
 
 Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done**),
 #23 pedagogy review.
@@ -95,6 +95,21 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
 - Fixed a design-system bug: `Card` now forwards props (`onClick` was dropped), so card clicks navigate.
 - Remaining: #21 Geração (generate-blocks UI) + Monitorar (needs a class-analytics endpoint),
   #22 Upload/Source.
+
+### #21 Geração (create trilha) + Canva-like editor — migrated & wired (verified)
+- **Backend (TDD, 52 tests):** `POST /api/paths` (create course+path+objectives+summary topics,
+  educator-owned); `GET /api/blocks/{id}` + `PUT /api/blocks/{id}/slides` (read/save the Base Version,
+  ownership-enforced); `generate-blocks` now translates OpenAI auth/errors to clean 400/502.
+- **Front:** `pages/geracao` (`/trilhas/nova`) — title + objectives + drag-to-reorder topics
+  ("cada tópico vira um Bloco") + image toggle → create → **Gerar blocos com IA** (educator key) →
+  lists generated blocks, each opening the editor. `pages/editor` (`/editor/:blockId`) — Canva-like
+  slide rail + canvas preview + properties panel; **Publicar** saves via PUT. "+ Nova trilha" on
+  Gerenciar Trilhas.
+- **Verified:** create-trilha persists; editor loads block 6's 11 slides + edits title/body.
+  Generation needs a **real** OpenAI key — the seed key is `sk-test-…` (fake), so it returns the
+  clean "Chave de IA inválida — atualize no Perfil" message. Safe on auth failure (the LLM call
+  precedes the block-replace, so no data loss).
+- Remaining: #21 Monitorar (needs a class-analytics endpoint), #22 Upload/Source.
 
 ### #2 — Seed import (done)
 - `api/scripts/seed_from_json.py` imports `database.json` → Postgres (run:

@@ -399,6 +399,14 @@ const api = {
     (await axios.post(`${API_URL}/enrollments/${enrollmentId}/blocks/${blockId}/evaluative`, { selected })).data,
   regenerateBlock: async (enrollmentId, blockId) =>
     (await axios.post(`${API_URL}/enrollments/${enrollmentId}/blocks/${blockId}/regenerate`)).data,
+
+  // --- authoring (#21): create trilha, generate blocks, edit Base Version ---
+  createPath: async (data) => (await axios.post(`${API_URL}/paths`, data)).data,
+  generateBlocks: async (pathId, body = {}) =>
+    (await axios.post(`${API_URL}/paths/${pathId}/generate-blocks`, body, { timeout: 180000 })).data,
+  getBlockSlides: async (blockId) => (await axios.get(`${API_URL}/blocks/${blockId}`)).data,
+  saveBlockSlides: async (blockId, slides) =>
+    (await axios.put(`${API_URL}/blocks/${blockId}/slides`, { slides })).data,
 };
 
 export default api;

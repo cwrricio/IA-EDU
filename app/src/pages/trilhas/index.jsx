@@ -1,13 +1,15 @@
 // Gerenciar Trilhas (#21) — the educator's Learning Paths management tab.
 // Wired to GET /api/my/paths. (Authoring/Geração lands here next.)
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import EducatorShell from "../../components/EducatorShell";
 import { PathCard, PathGrid, EmptyCard } from "../../components/PathCards";
-import { useTheme } from "../../ui";
+import { useTheme, Button } from "../../ui";
 
 export default function TrilhasPage() {
   const { t } = useTheme();
+  const navigate = useNavigate();
   const [paths, setPaths] = useState(null);
   useEffect(() => { api.getMyPaths().then(setPaths).catch(() => setPaths([])); }, []);
   return (
@@ -18,6 +20,7 @@ export default function TrilhasPage() {
             <h1 style={{ fontSize: 27, fontWeight: 700, margin: 0, letterSpacing: "-.4px" }}>Gerenciar Trilhas</h1>
             <p style={{ color: t.muted, fontSize: 15, margin: "6px 0 0" }}>Trilhas disponíveis para suas turmas.</p>
           </div>
+          <Button onClick={() => navigate("/trilhas/nova")}>+ Nova trilha</Button>
         </div>
         {paths === null ? <EmptyCard text="Carregando…" />
           : paths.length === 0 ? <EmptyCard text="Você ainda não tem trilhas." />

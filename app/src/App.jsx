@@ -17,6 +17,8 @@ import Showcase, { ShellPreview } from "./ui/Showcase"; // design-system gallery
 import PerfilPage from "./pages/perfil"; // migrated (#21)
 import BlocosPage from "./pages/blocos"; // migrated (#19/#20)
 import BlockPlayer from "./pages/bloco"; // migrated (#20)
+import GeracaoPage from "./pages/geracao"; // migrated (#21)
+import EditorPage from "./pages/editor"; // migrated (#21 canva-like)
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./App.css";
@@ -53,6 +55,10 @@ function App() {
           {/* Learner block flow (#20) */}
           <Route path="/trilha/:enrollmentId/:pathId" element={<PrivateRoute><BlocosPage /></PrivateRoute>} />
           <Route path="/bloco/:enrollmentId/:blockId" element={<PrivateRoute><BlockPlayer /></PrivateRoute>} />
+
+          {/* Educator authoring (#21) */}
+          <Route path="/trilhas/nova" element={<PrivateRoute><NotStudentRoute><GeracaoPage /></NotStudentRoute></PrivateRoute>} />
+          <Route path="/editor/:blockId" element={<PrivateRoute><NotStudentRoute><EditorPage /></NotStudentRoute></PrivateRoute>} />
 
           <Route
             path="/home"
