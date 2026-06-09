@@ -112,8 +112,14 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
   dependency, so tests override it (no real OpenAI).
 - **#12 image policy:** the OFF/default path (text/structure only, reuse Base Version images) is
   in place; the ON path (AI images on the educator key → MinIO) is pending **#9** plumbing.
-- `tests/test_runtime_endpoints.py` + `tests/test_runtime_service.py` (32 total): banding/routing,
-  evaluative pass, regeneration reopen + educator cost attribution, auth + ownership.
+- **Learner read-side:** `GET /api/enrollments/{id}/blocks/{block_id}` returns the playable Block
+  (stages + content + quiz questions/alternatives) plus the learner's run state + Profile.
+  **The answer key (`answer_index`) is never serialized** — scoring is server-side only (a test
+  asserts it never crosses the wire). Completes the loop: GET → diagnostic → route → evaluative →
+  regenerate → retry.
+- `tests/test_runtime_endpoints.py` + `tests/test_runtime_service.py` (38 total): banding/routing,
+  evaluative pass, regeneration reopen + educator cost attribution, block fetch (no answer leak),
+  auth + ownership on every endpoint.
 
 ## Next step
 **Task 7 / Macro Agent** (#13 per-Learner Approach Affinity, #14 versioned Clustering Runs over

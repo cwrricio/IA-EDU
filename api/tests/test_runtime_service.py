@@ -125,3 +125,33 @@ def test_tried_approaches_lists_prior_descriptions(scenario):
 
     from services.runtime_service import tried_approaches
     assert tried_approaches(scenario["enrollment"], scenario["block"]) == ["passo-a-passo"]
+
+
+def test_get_block_returns_stages_without_leaking_answers(scenario):
+    """The learner view carries questions + alternatives but NEVER the answer key."""
+    from services.runtime_service import get_block_for_learner
+
+    view = get_block_for_learner(scenario["enrollment"], scenario["block"])
+    assert view["block"]["id"] == scenario["block"]
+    assert view["state"] == "not_started"
+
+    quiz_stages = [s for s in view["stages"] if s["quiz"]]
+    assert len(quiz_stages) == 2  # diagnostic + evaluative
+    for s in quiz_stages:
+        for q in s["quiz"]["questions"]:
+            assert "answer_index" not in q          # never leak the key
+            assert len(q["alternatives"]) == 4
+
+
+def test_get_block_reflects_run_state_after_diagnostic(scenario):
+    from services.runtime_service import get_block_for_learner
+
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [0, 1, 2, 3])  # all correct -> alta
+    view = get_block_for_learner(scenario["enrollment"], scenario["block"])
+    assert view["profile"]["band"] == "alta"
+    assert view["state"] == "skipped_alta"
+
+
+def test_get_block_unknown_returns_none(scenario):
+    from services.runtime_service import get_block_for_learner
+    assert get_block_for_learner(scenario["enrollment"], 999999999) is None

@@ -120,3 +120,31 @@ def test_regenerate_endpoint_rejects_non_owner(scenario, fake_llm_regen):
         headers=_auth(intruder),
     )
     assert r.status_code == 403
+
+
+def test_get_block_endpoint_returns_playable_block_without_answers(scenario):
+    import json
+    token = _learner_token(scenario)
+    r = client.get(
+        f"/api/enrollments/{scenario['enrollment']}/blocks/{scenario['block']}",
+        headers=_auth(token),
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert body["block"]["id"] == scenario["block"]
+    assert body["stages"]
+    assert "answer_index" not in json.dumps(body)   # the key never crosses the wire
+
+
+def test_get_block_endpoint_requires_auth(scenario):
+    r = client.get(f"/api/enrollments/{scenario['enrollment']}/blocks/{scenario['block']}")
+    assert r.status_code == 401
+
+
+def test_get_block_endpoint_rejects_non_owner(scenario):
+    intruder = create_access_token({"id": 999999, "role": "learner", "email": "x@x"})
+    r = client.get(
+        f"/api/enrollments/{scenario['enrollment']}/blocks/{scenario['block']}",
+        headers=_auth(intruder),
+    )
+    assert r.status_code == 403

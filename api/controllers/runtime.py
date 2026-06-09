@@ -47,6 +47,16 @@ def get_regenerator():
     return _regen
 
 
+@router.get("/enrollments/{enrollment_id}/blocks/{block_id}")
+async def get_block(enrollment_id: int, block_id: int, user: dict = Depends(require_role("learner"))):
+    """The playable Block for the enrolled Learner: stages + run state, no answer keys."""
+    _require_enrollment_owner(enrollment_id, user)
+    view = runtime_service.get_block_for_learner(enrollment_id, block_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="Bloco não encontrado")
+    return view
+
+
 @router.post("/enrollments/{enrollment_id}/blocks/{block_id}/diagnostic")
 async def submit_diagnostic(enrollment_id: int, block_id: int,
                             data: dict = Body(...), user: dict = Depends(require_role("learner"))):

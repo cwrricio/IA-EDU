@@ -67,6 +67,53 @@ def submit_evaluative(enrollment_id, block_id, selected):
     return {"score": score, "passed": passed, "state": state, "cycle": cycle}
 
 
+def get_block_for_learner(enrollment_id, block_id):
+    """The playable view of a Block for a Learner: stages (content + quizzes) in order,
+    plus the learner's run state and Profile. Questions carry their alternatives but
+    NEVER the answer key (answer_index) — scoring happens server-side only. Returns
+    None if the Block does not exist."""
+    with engine.connect() as conn:
+        block = conn.execute(text(
+            "SELECT id, title, description FROM blocks WHERE id = :b"), {"b": block_id}).mappings().first()
+        if not block:
+            return None
+        state = conn.execute(text(
+            "SELECT state FROM block_run_states WHERE enrollment_id=:e AND block_id=:b"),
+            {"e": enrollment_id, "b": block_id}).scalar()
+        profile = conn.execute(text(
+            "SELECT band, diagnostic_score FROM block_profiles WHERE enrollment_id=:e AND block_id=:b"),
+            {"e": enrollment_id, "b": block_id}).mappings().first()
+        slides = conn.execute(text(
+            """SELECT id, sort_order, stage_type, title, body, bullets
+               FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
+
+        stages = []
+        for s in slides:
+            stage = {"sort_order": s["sort_order"], "stage_type": s["stage_type"],
+                     "title": s["title"], "body": s["body"], "bullets": s["bullets"], "quiz": None}
+            quiz = conn.execute(text(
+                "SELECT id, kind FROM quizzes WHERE slide_id = :s"), {"s": s["id"]}).mappings().first()
+            if quiz:
+                questions = []
+                for q in conn.execute(text(
+                    "SELECT id, body FROM questions WHERE quiz_id=:q ORDER BY sort_order"),
+                        {"q": quiz["id"]}).mappings().all():
+                    alts = conn.execute(text(
+                        "SELECT position, body FROM alternatives WHERE question_id=:q ORDER BY position"),
+                        {"q": q["id"]}).mappings().all()
+                    questions.append({"id": q["id"], "body": q["body"],
+                                      "alternatives": [dict(a) for a in alts]})
+                stage["quiz"] = {"kind": quiz["kind"], "questions": questions}
+            stages.append(stage)
+
+    return {
+        "block": dict(block),
+        "state": state or "not_started",
+        "profile": dict(profile) if profile else None,
+        "stages": stages,
+    }
+
+
 def tried_approaches(enrollment_id, block_id):
     """The approach descriptions already attempted on this (Learner, Block) — the
     sanfona seed so regeneration diversifies instead of repeating a failed one."""
