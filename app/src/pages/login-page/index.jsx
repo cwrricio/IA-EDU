@@ -1,10 +1,12 @@
-import React, { useState } from "react";
+// Login (#18) — migrated onto the design system. Real auth via POST /api/login;
+// persists the JWT session so the rest of the app can call protected endpoints.
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { VscLock, VscMail } from "react-icons/vsc";
-import api from "../../services/api";
-import "./login-page.css";
+import api, { storeSession } from "../../services/api";
+import { useTheme, FONT, Owl, Card, BgShapes, ThemeToggle, Icon, ICONS } from "../../ui";
 
-const LoginPage = () => {
+export default function LoginPage() {
+  const { t } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -13,107 +15,72 @@ const LoginPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setError("");
-
     if (!email || !password) {
       setError("Por favor, preencha todos os campos");
-      setLoading(false);
       return;
     }
-
+    setLoading(true);
     try {
       const result = await api.login(email, password);
       if (result.success) {
-        // Store user info in localStorage if you want to persist it
-        localStorage.setItem('user', JSON.stringify(result.user));
+        storeSession(result); // user + access_token + refresh_token
         navigate("/home");
       } else {
-        // Display the specific error message from the backend
         setError(result.message);
       }
-    } catch (error) {
+    } catch (err) {
       setError("Erro ao conectar-se ao servidor");
-      console.error(error);
+      console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
-  return (
-    <div className="login-container">
-      <div className="login-background">
-        <div className="login-shape"></div>
-        <div className="login-shape"></div>
-      </div>
-
-      <div className="login-card">
-        <div className="login-logo">
-          <img src="/mentor.svg" alt="MentorIA" />
-          <div className="login-logo-text">
-            <h1>MentorIA</h1>
-            <p>Trilhas de aprendizagem</p>
-          </div>
-        </div>
-
-        <h2 className="login-title">Faça login na plataforma</h2>
-
-        {error && <div className="login-error">{error}</div>}
-
-        <form className="login-form" onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="email">Email</label>
-            <div className="input-wrapper">
-              <VscMail className="input-icon" />
-              <input
-                type="email"
-                id="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="exemplo@email.com"
-                disabled={loading}
-              />
-            </div>
-          </div>
-
-          <div className="form-group">
-            <label htmlFor="password">Senha</label>
-            <div className="input-wrapper">
-              <VscLock className="input-icon" />
-              <input
-                type="password"
-                id="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                disabled={loading}
-              />
-            </div>
-          </div>
-
-          <div className="form-options">
-            <div className="remember-me">
-              <input type="checkbox" id="remember" />
-              <label htmlFor="remember">Lembrar-me</label>
-            </div>
-            <a href="#" className="forgot-password">Esqueceu a senha?</a>
-          </div>
-
-          <button
-            type="submit"
-            className={`login-button ${loading ? 'loading' : ''}`}
-            disabled={loading}
-          >
-            {loading ? 'Entrando...' : 'Entrar'}
-          </button>
-        </form>
-
-        <div className="login-footer">
-          <p>Não tem uma conta? <a href="#">Fale com sua instituição</a></p>
-        </div>
-      </div>
+  const field = (icon, props) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, border: `1px solid ${t.line}`, borderRadius: 10, background: t.surfaceAlt, padding: "0 14px" }}>
+      <span style={{ color: t.muted }}><Icon d={icon} size={18} /></span>
+      <input {...props} disabled={loading}
+        style={{ flex: 1, border: 0, background: "transparent", color: t.text, fontSize: 15, padding: "12px 0", outline: "none" }} />
     </div>
   );
-};
 
-export default LoginPage;
+  return (
+    <div style={{ minHeight: "100vh", background: t.bg, fontFamily: FONT, color: t.text, display: "grid", placeItems: "center", position: "relative", overflow: "hidden", padding: 20 }}>
+      <BgShapes />
+      <div style={{ position: "absolute", top: 16, right: 18, zIndex: 9 }}><ThemeToggle /></div>
+      <Card style={{ width: 420, maxWidth: "100%", padding: "40px 38px", position: "relative", zIndex: 1 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, justifyContent: "center" }}>
+          <Owl size={52} />
+          <div style={{ lineHeight: 1.1 }}>
+            <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-.4px" }}>MentorIA</div>
+            <div style={{ fontSize: 14, color: t.muted, marginTop: 3 }}>Trilhas de aprendizagem</div>
+          </div>
+        </div>
+        <h2 style={{ fontSize: 20, fontWeight: 600, textAlign: "center", margin: "26px 0 22px" }}>Faça login na plataforma</h2>
+
+        {error && (
+          <div style={{ background: t.warn[0], color: t.warn[1], borderRadius: 9, padding: "10px 14px", fontSize: 14, marginBottom: 16, textAlign: "center" }}>{error}</div>
+        )}
+
+        <form onSubmit={handleSubmit}>
+          <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, marginBottom: 7 }}>Email</label>
+          {field(ICONS.mail, { type: "email", value: email, onChange: (e) => setEmail(e.target.value), placeholder: "exemplo@email.com" })}
+          <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, margin: "16px 0 7px" }}>Senha</label>
+          {field(ICONS.lock, { type: "password", value: password, onChange: (e) => setPassword(e.target.value), placeholder: "••••••••" })}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "16px 0 22px", fontSize: 14 }}>
+            <label style={{ display: "flex", gap: 8, alignItems: "center", color: t.muted }}><input type="checkbox" defaultChecked /> Lembrar-me</label>
+            <a href="#" style={{ color: t.blueBtn, textDecoration: "none" }}>Esqueceu a senha?</a>
+          </div>
+          <button type="submit" disabled={loading}
+            style={{ width: "100%", background: t.blueBtn, color: "#fff", border: 0, borderRadius: 10, padding: "13px", fontSize: 16, fontWeight: 600, cursor: loading ? "default" : "pointer", opacity: loading ? 0.7 : 1, boxShadow: `0 3px 10px ${t.dark ? "rgba(0,0,0,.4)" : "rgba(47,150,223,.3)"}` }}>
+            {loading ? "Entrando…" : "Entrar"}
+          </button>
+        </form>
+        <div style={{ textAlign: "center", marginTop: 18, fontSize: 14, color: t.muted }}>
+          Não tem uma conta? <a href="#" style={{ color: t.blueBtn, textDecoration: "none" }}>Fale com sua instituição</a>
+        </div>
+      </Card>
+    </div>
+  );
+}

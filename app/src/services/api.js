@@ -2,6 +2,30 @@ import axios from "axios";
 
 const API_URL = "http://localhost:8000/api";
 
+// Attach the JWT access token (set at login) to every request — identity comes from
+// the token, never a body user_id (ADR-0013). Cleared on logout.
+axios.interceptors.request.use((config) => {
+  const token = localStorage.getItem("access_token");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+export function storeSession({ user, access_token, refresh_token }) {
+  if (user) localStorage.setItem("user", JSON.stringify(user));
+  if (access_token) localStorage.setItem("access_token", access_token);
+  if (refresh_token) localStorage.setItem("refresh_token", refresh_token);
+}
+
+export function clearSession() {
+  localStorage.removeItem("user");
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("refresh_token");
+}
+
+export function currentUser() {
+  try { return JSON.parse(localStorage.getItem("user")); } catch { return null; }
+}
+
 const api = {
   uploadDocument: async (file) => {
     try {

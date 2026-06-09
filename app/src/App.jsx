@@ -18,9 +18,11 @@ import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./App.css";
 import { SidebarProvider } from "./contexts/SidebarContext";
+import { ThemeProvider } from "./ui";
 
 function App() {
   return (
+    <ThemeProvider>
     <Router>
       <SidebarProvider>
         <Routes>
@@ -124,6 +126,7 @@ function App() {
         <ToastContainer position="bottom-right" />
       </SidebarProvider>
     </Router>
+    </ThemeProvider>
   );
 }
 
@@ -143,7 +146,7 @@ function NotStudentRoute({ children }) {
   const location = useLocation();
   const user = JSON.parse(localStorage.getItem("user"));
 
-  if (user.role === "student") {
+  if (user.role === "learner" || user.role === "student") {
     return <Navigate to="/home" state={{ from: location }} replace />;
   }
 
