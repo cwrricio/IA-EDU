@@ -1,0 +1,86 @@
+"""Authoring pipeline (#7 / ADR-0010): generate one Block per Summary topic, each
+with its own stage sequence (problematizacao -> objetivos -> Diagnostic[20-30] ->
+conteudo[paginated] -> Block Recap -> Evaluative -> Block Summary), persisted to Postgres.
+"""
+from sqlalchemy import text
+
+from services.db import engine
+
+
+def _insert_slide(conn, block_id, order, stage, title, body=None, bullets=None):
+    import json as _json
+    return conn.execute(
+        text("""INSERT INTO slides (block_id, sort_order, stage_type, title, body, bullets)
+                VALUES (:b,:o,:s,:t,:body,:bul) RETURNING id"""),
+        {"b": block_id, "o": order, "s": stage, "t": title, "body": body,
+         "bul": _json.dumps(bullets) if bullets is not None else None},
+    ).scalar()
+
+
+def _insert_quiz(conn, slide_id, kind, perguntas):
+    quiz_id = conn.execute(text("INSERT INTO quizzes (slide_id, kind) VALUES (:s,:k) RETURNING id"),
+                           {"s": slide_id, "k": kind}).scalar()
+    for qi, q in enumerate(perguntas or []):
+        question_id = conn.execute(
+            text("INSERT INTO questions (quiz_id, sort_order, body, answer_index) VALUES (:q,:o,:b,:a) RETURNING id"),
+            {"q": quiz_id, "o": qi, "b": q.get("pergunta", ""), "a": int(q.get("resposta", 0) or 0)},
+        ).scalar()
+        for ai, alt in enumerate(q.get("alternativas", []) or []):
+            conn.execute(text("INSERT INTO alternatives (question_id, position, body) VALUES (:q,:p,:b)"),
+                         {"q": question_id, "p": ai, "b": alt})
+
+
+def persist_block(conn, path_id, sort_order, topic_id, title, block_json):
+    """Persist one generated Block (its slides + quizzes) in stage order. Returns slide count."""
+    block_id = conn.execute(
+        text("INSERT INTO blocks (learning_path_id, sort_order, summary_topic_id, title) VALUES (:p,:o,:tid,:t) RETURNING id"),
+        {"p": path_id, "o": sort_order, "tid": topic_id, "t": title},
+    ).scalar()
+
+    order = 0
+    n = 0
+    prob = block_json.get("problematizacao", {})
+    _insert_slide(conn, block_id, order, "problematizacao", prob.get("titulo"), body=prob.get("conteudo")); order += 1; n += 1
+    obj = block_json.get("objetivos", {})
+    _insert_slide(conn, block_id, order, "objetivos", obj.get("titulo"), bullets=obj.get("objetivos")); order += 1; n += 1
+    diag = block_json.get("diagnostico", {})
+    sid = _insert_slide(conn, block_id, order, "quiz_diagnostico", diag.get("titulo")); order += 1; n += 1
+    _insert_quiz(conn, sid, "diagnostic", diag.get("perguntas"))
+    for page in block_json.get("conteudo", []) or []:
+        _insert_slide(conn, block_id, order, "conteudo", page.get("titulo"),
+                      body=page.get("paragrafo") or page.get("conteudo"), bullets=page.get("topicos")); order += 1; n += 1
+    recap = block_json.get("block_recap", {})
+    _insert_slide(conn, block_id, order, "block_recap", recap.get("titulo"), body=recap.get("conteudo")); order += 1; n += 1
+    aval = block_json.get("avaliativo", {})
+    sid = _insert_slide(conn, block_id, order, "quiz_avaliativo", aval.get("titulo")); order += 1; n += 1
+    _insert_quiz(conn, sid, "evaluative", aval.get("perguntas"))
+    summ = block_json.get("block_summary", {})
+    _insert_slide(conn, block_id, order, "block_summary", summ.get("titulo"), body=summ.get("conteudo")); order += 1; n += 1
+    return block_id, n
+
+
+async def generate_path_blocks(path_id: int, llm, context: str = ""):
+    """Regenerate all Blocks of a Path from its Summary topics. Replaces existing blocks."""
+    with engine.connect() as conn:
+        topics = conn.execute(
+            text("SELECT id, title FROM summary_topics WHERE learning_path_id=:p ORDER BY sort_order"),
+            {"p": path_id},
+        ).mappings().all()
+        objectives = [r[0] for r in conn.execute(
+            text("SELECT body FROM objectives_specific WHERE learning_path_id=:p ORDER BY sort_order"),
+            {"p": path_id},
+        ).all()]
+    if not topics:
+        return {"error": "Path sem tópicos (Summary). Gere a ementa primeiro."}
+
+    obj_text = "; ".join(objectives)
+    results = []
+    for i, topic in enumerate(topics):
+        block_json = await llm.generate_block(topic["title"], obj_text, context)
+        with engine.begin() as conn:
+            if i == 0:
+                conn.execute(text("DELETE FROM blocks WHERE learning_path_id=:p"), {"p": path_id})
+            block_id, n_slides = persist_block(conn, path_id, i, topic["id"], topic["title"], block_json)
+        results.append({"block_id": block_id, "title": topic["title"], "slides": n_slides})
+
+    return {"path_id": path_id, "blocks_created": len(results), "blocks": results}

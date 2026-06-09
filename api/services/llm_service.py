@@ -253,6 +253,50 @@ def educator_llm(user: dict = Depends(require_role("educator"))) -> "LLMService"
                 "related_objectives": []
             }
 
+    async def generate_block(self, topic_title, objectives, context=""):
+        """Generate ONE Block in the new model (ADR-0010): the full stage sequence,
+        with this Block's own Diagnostic (coverage-sized, ~20-30) and Block Summary."""
+        prompt = f"""
+        Gere um BLOCO de microaprendizagem sobre o tópico: "{topic_title}".
+        Objetivos de aprendizagem: {objectives}
+        Contexto adicional: {context}
+
+        O bloco tem ESTÁGIOS, nesta ordem. Responda APENAS com JSON puro:
+        {{
+          "problematizacao": {{"titulo": "...", "conteudo": "uma situação-problema que engaja"}},
+          "objetivos": {{"titulo": "Objetivos", "objetivos": ["...", "..."]}},
+          "diagnostico": {{"titulo": "Quiz diagnóstico", "perguntas": [
+              {{"pergunta": "...", "alternativas": ["a","b","c","d"], "resposta": 0}}
+          ]}},
+          "conteudo": [
+              {{"titulo": "...", "paragrafo": "..."}}
+          ],
+          "block_recap": {{"titulo": "Resumo pré-prova", "conteudo": "..."}},
+          "avaliativo": {{"titulo": "Quiz avaliativo", "perguntas": [
+              {{"pergunta": "...", "alternativas": ["a","b","c","d"], "resposta": 0}}
+          ]}},
+          "block_summary": {{"titulo": "Resumo do bloco", "conteudo": "resumo simplificado pós-prova"}}
+        }}
+
+        REGRAS:
+        - "diagnostico.perguntas": entre 20 e 30 questões, cobrindo o tópico o suficiente para aferir aptidão.
+        - "conteudo": 3 a 6 páginas auto-contidas.
+        - "avaliativo.perguntas": 10 questões.
+        - "resposta" é o índice (0-based) da alternativa correta.
+        - NÃO use blocos de código markdown.
+        """
+        response = self.client.chat.completions.create(
+            model=self.model,
+            messages=[
+                {"role": "system", "content": "You are an educational AI assistant. You output ONLY valid JSON."},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.7,
+            max_tokens=6000,
+            response_format={"type": "json_object"},
+        )
+        return self._clean_and_validate_json(response.choices[0].message.content)
+
     async def generate_slides(self, title, description, content):
         """Generate educational slides based on content."""
         prompt = f"""
