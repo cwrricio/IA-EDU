@@ -34,7 +34,7 @@ volume to re-apply: `docker compose down -v`).
 | 3 | JWT auth (argon2) + role/ownership enforcement | #3, #4 | login **done**; enforcement applied per-controller as they migrate |
 | 4 | Educator BYO key + provider-abstracted OpenAI client | #5, #6 | **done** |
 | 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
-| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11 | **core done via TDD** (22 tests) — endpoints + real-LLM regen next |
+| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11 | **core + HTTP endpoints done via TDD** (26 tests) — real-LLM regen next |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
 | 8 | Migrate front to the new design system | #17–#22 | **started** (`app/src/ui/` foundation) |
 
@@ -96,10 +96,18 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
   diagnostic **21** (20–30), evaluative 10, persisted. Test user: educator **Emanuel**
   (`emanuel@mentoria.edu` / `emanuel123`), who owns path 1.
 
+### #10+#11 (HTTP) — runtime endpoints (done via TDD)
+- `controllers/runtime.py`: `POST /api/enrollments/{id}/blocks/{id}/diagnostic` and
+  `.../evaluative`. Learner identity from the JWT, enrollment-ownership enforced (#4/ADR-0013):
+  no token → 401, non-owner → 403. Wired in `main.py`.
+- `tests/test_runtime_endpoints.py` (4 tests, FastAPI `TestClient`): banding/routing,
+  evaluative pass, auth required, ownership rejection.
+
 ## Next step
-**Task 6 / Issues #10+#11** — adaptive runtime: the per-(Learner, Block) run-state machine
-(Diagnostic banding → binary routing, Alta→Block Summary), then the Evaluative + Attempt +
-**unbounded Regeneration** (sanfona, approach diversification) on the educator's key.
+**Task 6 / Issue #12** — real-LLM Regeneration on the educator's key: a `POST .../regenerate`
+endpoint that calls `runtime_service.regenerate` with a `generate_fn` backed by the educator's
+LLM (sanfona/diversification already covered by the service + tests), plus the educator image
+policy on regeneration. Then **Task 7 / Macro Agent** (#13/#14/#15).
 
 ## Known cleanup owed (not blocking)
 - Merge conflicts still open in `package-lock.json` (root) and `.gitignore`
