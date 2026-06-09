@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException
-from services.llm_service import LLMService
+from services.llm_service import LLMService, educator_llm
 
 router = APIRouter(prefix="/api", tags=["course_metadata"])
 
 @router.post("/generate-title")
 async def generate_title(
-    data: dict, llm_service: LLMService = Depends(lambda: LLMService())
+    data: dict, llm_service: LLMService = Depends(educator_llm)
 ):
     try:
         context = data.get("context", "")
@@ -22,7 +22,7 @@ async def generate_title(
 
 @router.post("/generate-description")
 async def generate_description(
-    data: dict, llm_service: LLMService = Depends(lambda: LLMService())
+    data: dict, llm_service: LLMService = Depends(educator_llm)
 ):
     try:
         context = data.get("context", "")

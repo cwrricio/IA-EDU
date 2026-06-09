@@ -1,17 +1,17 @@
-from fastapi import APIRouter, HTTPException
-from services.llm_service import LLMService
+from fastapi import APIRouter, HTTPException, Depends
+from services.llm_service import LLMService, educator_llm
 
 router = APIRouter(prefix="/api", tags=["content"])
 
 
 @router.post("/generate-content")
-async def generate_content(data: dict):
+async def generate_content(data: dict, llm: LLMService = Depends(educator_llm)):
     """Generate course content based on the provided context."""
     try:
         context = data.get("context", "")
 
         # Usar o método correto - importante manter o nome do método original
-        result = await LLMService().generate_content(context)
+        result = await llm.generate_content(context)
 
         # Enriqueça os itens com campos detalhados sem alterar a estrutura original
         enriched_items = []
@@ -43,7 +43,7 @@ async def generate_content(data: dict):
 
 
 @router.post("/generate-slides")
-async def generate_slides(data: dict):
+async def generate_slides(data: dict, llm: LLMService = Depends(educator_llm)):
     """Generate educational slides based on the provided content item."""
     try:
         content_item = data.get("content_item", {})
@@ -56,7 +56,7 @@ async def generate_slides(data: dict):
         print(f"Conteúdo: {content[:50]}...")
         
         # Use the LLM service to generate slides
-        result = await LLMService().generate_slides(title, description, content)
+        result = await llm.generate_slides(title, description, content)
         
         return result
     except Exception as e:

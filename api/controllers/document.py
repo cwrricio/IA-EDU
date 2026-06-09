@@ -1,14 +1,14 @@
 import os
 import tempfile
 from fastapi import APIRouter, UploadFile, File, Depends
-from services.llm_service import LLMService
+from services.llm_service import LLMService, educator_llm
 from pypdf import PdfReader
 import io
 
 router = APIRouter(prefix="/api", tags=["documents"])
 
 @router.post("/upload-document")
-async def upload_document(file: UploadFile = File(...), llm_service: LLMService = Depends(lambda: LLMService())):
+async def upload_document(file: UploadFile = File(...), llm_service: LLMService = Depends(educator_llm)):
     # Read the file content
     content = await file.read()
     

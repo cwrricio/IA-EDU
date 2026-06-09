@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends
 import json
-from services.llm_service import LLMService
+from services.llm_service import LLMService, educator_llm
 
 router = APIRouter(prefix="/api", tags=["objectives"])
 
 
 @router.post("/generate-objectives")
 async def generate_objectives(
-    data: dict, llm_service: LLMService = Depends(lambda: LLMService())
+    data: dict, llm_service: LLMService = Depends(educator_llm)
 ):
     # Process data through the LLM service
     try:

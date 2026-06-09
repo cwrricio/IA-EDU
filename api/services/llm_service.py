@@ -1,29 +1,44 @@
-import os
 import json
 import re
+
 from dotenv import load_dotenv
+from fastapi import Depends, HTTPException
+from openai import OpenAI
 
 load_dotenv()  # Load environment variables from .env file
 
-# NOTE: the Groq client is being replaced by a provider-abstracted OpenAI client
-# (issue #6 / ADR-0011). Until then this import is lazy so the app boots without
-# the `groq` package installed; calling a method without it raises a clear error.
+# Provider-abstracted LLM client (ADR-0011). OpenAI is the only provider enabled
+# at launch; the credential is (provider, model, key). ALL generation runs on the
+# Educator's key — Learners have no key. The OpenAI Chat Completions API is wire-
+# compatible with the previous Groq calls, so the generate_* methods are unchanged.
 
 
 class LLMService:
-    def __init__(self):
-        api_key = os.getenv("GROQ_API_KEY")
-        try:
-            from groq import Groq
-        except ModuleNotFoundError as exc:
-            raise RuntimeError(
-                "LLM client not available yet — pending the OpenAI provider swap (issue #6)."
-            ) from exc
+    def __init__(self, api_key: str, model: str = None, provider: str = "openai"):
         if not api_key:
-            raise ValueError("GROQ_API_KEY not found in environment variables")
+            raise HTTPException(status_code=400, detail="Nenhuma chave de IA configurada. Configure sua chave OpenAI no Perfil.")
+        self.provider = provider
+        self.client = OpenAI(api_key=api_key)
+        self.model = model or "gpt-4o"
 
-        self.client = Groq(api_key=api_key)
-        self.model = "llama-3.3-70b-versatile"  # editável
+    @classmethod
+    def for_educator(cls, user_id: int) -> "LLMService":
+        """Build a client on the Educator's stored key (ADR-0011)."""
+        from services.keys_service import get_active_key
+
+        cred = get_active_key(user_id)
+        if not cred:
+            raise HTTPException(status_code=400, detail="Nenhuma chave de IA configurada. Configure sua chave OpenAI no Perfil.")
+        return cls(cred["api_key"], cred["model"], cred["provider"])
+
+
+# FastAPI dependency: the authenticated Educator's LLM client. Enforces the
+# educator role and routes generation to their key (ADR-0011/0013).
+from services.auth import require_role  # noqa: E402
+
+
+def educator_llm(user: dict = Depends(require_role("educator"))) -> "LLMService":
+    return LLMService.for_educator(user["id"])
 
     async def generate_title(self, context):
         """Generate a concise and descriptive course title based on the document content."""
