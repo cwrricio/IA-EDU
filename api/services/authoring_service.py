@@ -59,8 +59,9 @@ def persist_block(conn, path_id, sort_order, topic_id, title, block_json):
     return block_id, n
 
 
-async def generate_path_blocks(path_id: int, llm, context: str = ""):
-    """Regenerate all Blocks of a Path from its Summary topics. Replaces existing blocks."""
+async def generate_path_blocks(path_id: int, llm, context: str = "", limit: int = None):
+    """Regenerate Blocks of a Path from its Summary topics. Replaces existing blocks.
+    `limit` caps how many topics are generated (preview / cheaper test)."""
     with engine.connect() as conn:
         topics = conn.execute(
             text("SELECT id, title FROM summary_topics WHERE learning_path_id=:p ORDER BY sort_order"),
@@ -70,6 +71,8 @@ async def generate_path_blocks(path_id: int, llm, context: str = ""):
             text("SELECT body FROM objectives_specific WHERE learning_path_id=:p ORDER BY sort_order"),
             {"p": path_id},
         ).all()]
+    if limit:
+        topics = topics[:limit]
     if not topics:
         return {"error": "Path sem tópicos (Summary). Gere a ementa primeiro."}
 

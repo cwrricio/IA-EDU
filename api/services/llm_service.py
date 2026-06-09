@@ -31,15 +31,6 @@ class LLMService:
             raise HTTPException(status_code=400, detail="Nenhuma chave de IA configurada. Configure sua chave OpenAI no Perfil.")
         return cls(cred["api_key"], cred["model"], cred["provider"])
 
-
-# FastAPI dependency: the authenticated Educator's LLM client. Enforces the
-# educator role and routes generation to their key (ADR-0011/0013).
-from services.auth import require_role  # noqa: E402
-
-
-def educator_llm(user: dict = Depends(require_role("educator"))) -> "LLMService":
-    return LLMService.for_educator(user["id"])
-
     async def generate_title(self, context):
         """Generate a concise and descriptive course title based on the document content."""
         prompt = f"""
@@ -278,21 +269,22 @@ def educator_llm(user: dict = Depends(require_role("educator"))) -> "LLMService"
           "block_summary": {{"titulo": "Resumo do bloco", "conteudo": "resumo simplificado pós-prova"}}
         }}
 
-        REGRAS:
-        - "diagnostico.perguntas": entre 20 e 30 questões, cobrindo o tópico o suficiente para aferir aptidão.
+        REGRAS OBRIGATÓRIAS:
+        - "diagnostico.perguntas": EXATAMENTE entre 20 e 30 questões (nunca menos que 20).
+          É um diagnóstico amplo para aferir aptidão — gere no MÍNIMO 20 questões distintas.
         - "conteudo": 3 a 6 páginas auto-contidas.
-        - "avaliativo.perguntas": 10 questões.
+        - "avaliativo.perguntas": EXATAMENTE 10 questões.
         - "resposta" é o índice (0-based) da alternativa correta.
-        - NÃO use blocos de código markdown.
+        - NÃO use blocos de código markdown. Retorne só o objeto JSON.
         """
         response = self.client.chat.completions.create(
             model=self.model,
             messages=[
-                {"role": "system", "content": "You are an educational AI assistant. You output ONLY valid JSON."},
+                {"role": "system", "content": "You are an educational AI assistant. You output ONLY valid JSON. You strictly obey count requirements (e.g. a 20-30 question diagnostic must have at least 20 questions)."},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.7,
-            max_tokens=6000,
+            max_tokens=10000,
             response_format={"type": "json_object"},
         )
         return self._clean_and_validate_json(response.choices[0].message.content)
@@ -456,3 +448,13 @@ def educator_llm(user: dict = Depends(require_role("educator"))) -> "LLMService"
 
         # Extract and return the generated content
         return response.choices[0].message.content
+
+
+# FastAPI dependency (module level, after the class): the authenticated Educator's
+# LLM client. Enforces the educator role and routes generation to their key
+# (ADR-0011/0013).
+from services.auth import require_role  # noqa: E402
+
+
+def educator_llm(user: dict = Depends(require_role("educator"))) -> "LLMService":
+    return LLMService.for_educator(user["id"])

@@ -25,7 +25,7 @@ def _require_path_owner(path_id: int, user: dict):
 async def generate_blocks(path_id: int, data: dict = Body(default={}), user: dict = Depends(require_role("educator"))):
     _require_path_owner(path_id, user)
     llm = LLMService.for_educator(user["id"])
-    return await authoring_service.generate_path_blocks(path_id, llm, data.get("context", ""))
+    return await authoring_service.generate_path_blocks(path_id, llm, data.get("context", ""), data.get("limit"))
 
 
 @router.get("/paths/{path_id}/blocks")
