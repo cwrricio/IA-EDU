@@ -65,7 +65,8 @@ function LearnerHome() {
         <p style={{ color: t.muted, fontSize: 15, margin: "0 0 24px" }}>Suas trilhas de aprendizagem.</p>
         {items === null ? <EmptyCard text="Carregando…" />
           : items.length === 0 ? <EmptyCard text="Você ainda não está matriculado em nenhuma trilha." />
-            : <PathGrid>{items.map((p) => <PathCard key={p.enrollment_id} p={p} />)}</PathGrid>}
+            : <PathGrid>{items.map((p) => <PathCard key={p.enrollment_id} p={p}
+                onClick={() => navigate(`/trilha/${p.enrollment_id}/${p.path_id}`)} />)}</PathGrid>}
       </div>
     </div>
   );

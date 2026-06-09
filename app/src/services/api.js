@@ -388,6 +388,17 @@ const api = {
   // --- catalog (#19): caller's own paths / enrolled paths, from Postgres ---
   getMyPaths: async () => (await axios.get(`${API_URL}/my/paths`)).data.paths,
   getMyEnrollments: async () => (await axios.get(`${API_URL}/my/enrollments`)).data.enrollments,
+
+  // --- runtime (#10/#11/#12): the learner plays a Block ---
+  getPathBlocks: async (pathId) => (await axios.get(`${API_URL}/paths/${pathId}/blocks`)).data,
+  getBlock: async (enrollmentId, blockId) =>
+    (await axios.get(`${API_URL}/enrollments/${enrollmentId}/blocks/${blockId}`)).data,
+  submitDiagnostic: async (enrollmentId, blockId, selected) =>
+    (await axios.post(`${API_URL}/enrollments/${enrollmentId}/blocks/${blockId}/diagnostic`, { selected })).data,
+  submitEvaluative: async (enrollmentId, blockId, selected) =>
+    (await axios.post(`${API_URL}/enrollments/${enrollmentId}/blocks/${blockId}/evaluative`, { selected })).data,
+  regenerateBlock: async (enrollmentId, blockId) =>
+    (await axios.post(`${API_URL}/enrollments/${enrollmentId}/blocks/${blockId}/regenerate`)).data,
 };
 
 export default api;

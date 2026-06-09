@@ -11,9 +11,9 @@ export function Button({ children, variant = "primary", onClick, type = "button"
   return <button type={type} onClick={onClick} style={{ ...v, ...style }}>{children}</button>;
 }
 
-export function Card({ children, style }) {
+export function Card({ children, style, ...rest }) {
   const { t } = useTheme();
-  return <div style={{ background: t.surface, border: `1px solid ${t.line}`, borderRadius: 16, boxShadow: t.shadow, ...style }}>{children}</div>;
+  return <div {...rest} style={{ background: t.surface, border: `1px solid ${t.line}`, borderRadius: 16, boxShadow: t.shadow, ...style }}>{children}</div>;
 }
 
 export function Field({ label, hint, children }) {

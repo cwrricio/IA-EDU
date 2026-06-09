@@ -15,6 +15,8 @@ import PainelPage from "./pages/painel";
 import MentoriaPrototype from "./pages/_prototype/MentoriaPrototype"; // ⚠️ PROTOTYPE — issue #16/#17, remove after pick
 import Showcase, { ShellPreview } from "./ui/Showcase"; // design-system gallery (issue #17)
 import PerfilPage from "./pages/perfil"; // migrated (#21)
+import BlocosPage from "./pages/blocos"; // migrated (#19/#20)
+import BlockPlayer from "./pages/bloco"; // migrated (#20)
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./App.css";
@@ -47,6 +49,10 @@ function App() {
               </PrivateRoute>
             }
           />
+
+          {/* Learner block flow (#20) */}
+          <Route path="/trilha/:enrollmentId/:pathId" element={<PrivateRoute><BlocosPage /></PrivateRoute>} />
+          <Route path="/bloco/:enrollmentId/:blockId" element={<PrivateRoute><BlockPlayer /></PrivateRoute>} />
 
           <Route
             path="/home"
