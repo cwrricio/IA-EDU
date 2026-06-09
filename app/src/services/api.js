@@ -376,6 +376,14 @@ const api = {
       return [];
     }
   },
+
+  // --- Educator BYO key + image policy (ADR-0011) ---
+  getKeyMeta: async () => (await axios.get(`${API_URL}/keys`)).data,
+  saveKey: async (data) => (await axios.post(`${API_URL}/keys`, data)).data,
+  validateKey: async (data) => (await axios.post(`${API_URL}/keys/validate`, data)).data,
+  getImagePrefs: async () => (await axios.get(`${API_URL}/image-prefs`)).data,
+  setImagePrefs: async (generate_images) =>
+    (await axios.post(`${API_URL}/image-prefs`, { generate_images })).data,
 };
 
 export default api;

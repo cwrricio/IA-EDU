@@ -36,7 +36,7 @@ volume to re-apply: `docker compose down -v`).
 | 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
 | 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD** (32 tests): state machine, endpoints, **regeneration on the educator key** (sanfona). #12 image-ON pending #9 |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
-| 8 | Migrate front to the new design system | #17–#22 | **#17 done** (`app/src/ui/` complete, gallery `/ui`); screens #18–#22 next |
+| 8 | Migrate front to the new design system | #17–#22 | **#17 done**; **#18 Login** + **#21 Perfil** migrated & wired to the real API (verified). #19 home/nav, #20 player, #21 Geração/Monitorar, #22 upload next |
 
 Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done**),
 #23 pedagogy review.
@@ -65,6 +65,20 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
 - Note: `theme.js`→`theme.jsx` (it returns JSX; esbuild won't parse JSX in `.js`).
 - The throwaway prototype (`app/src/pages/_prototype/`, route `/prototype`) stays as the visual
   reference; delete it + `/ui` showcase once screens #18–#22 are migrated.
+
+### #18 Login + #21 Perfil — migrated & wired to the real API (verified)
+- `services/api.js`: axios request interceptor attaches `Authorization: Bearer` from the stored
+  access token; `storeSession`/`clearSession`/`currentUser` helpers; key/image-prefs methods.
+  App wrapped in `ThemeProvider`; role gate fixed (`learner`, not `student`).
+- `components/EducatorShell.jsx`: wires the design-system `Shell` to react-router nav + logout.
+- **Login** (`pages/login-page`): real `POST /api/login`, persists the JWT session, themed errors.
+- **Perfil** (`pages/perfil`, route `/perfil`): educator key config on `/keys` + `/image-prefs`
+  (secret never shown — masked metadata only). One functional image toggle; the second
+  (regeneration) is pending the #12 image-ON path (#9).
+- **Dev note:** the API CORS allows only `http://localhost:5173`, so run the front on **5173**.
+- Remaining: #19 learner home + Path→Blocks nav (needs a learner read endpoint), #20 Block Player
+  (wire to the runtime GET/submit/regenerate), #21 Geração (generate-blocks) + Monitorar (needs a
+  class-analytics endpoint), #22 Upload/Source.
 
 ### #2 — Seed import (done)
 - `api/scripts/seed_from_json.py` imports `database.json` → Postgres (run:
