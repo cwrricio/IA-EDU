@@ -8,7 +8,7 @@ import {
 import LoginPage from "./pages/login-page";
 import HomePage from "./pages/home"; // migrated (#19)
 import ProfessorPage from "./pages/professor";
-import TrilhasPage from "./pages/trilhas-page";
+import TrilhasPage from "./pages/trilhas"; // migrated (#21 gerenciar trilhas)
 import SlidesPage from "./pages/slides";
 import UploadPage from "./pages/upload";
 import PainelPage from "./pages/painel";

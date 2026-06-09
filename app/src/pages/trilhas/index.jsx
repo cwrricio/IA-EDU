@@ -1,0 +1,29 @@
+// Gerenciar Trilhas (#21) — the educator's Learning Paths management tab.
+// Wired to GET /api/my/paths. (Authoring/Geração lands here next.)
+import { useEffect, useState } from "react";
+import api from "../../services/api";
+import EducatorShell from "../../components/EducatorShell";
+import { PathCard, PathGrid, EmptyCard } from "../../components/PathCards";
+import { useTheme } from "../../ui";
+
+export default function TrilhasPage() {
+  const { t } = useTheme();
+  const [paths, setPaths] = useState(null);
+  useEffect(() => { api.getMyPaths().then(setPaths).catch(() => setPaths([])); }, []);
+  return (
+    <EducatorShell active="Gerenciar Trilhas">
+      <div style={{ padding: "24px 40px 48px" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 24 }}>
+          <div>
+            <h1 style={{ fontSize: 27, fontWeight: 700, margin: 0, letterSpacing: "-.4px" }}>Gerenciar Trilhas</h1>
+            <p style={{ color: t.muted, fontSize: 15, margin: "6px 0 0" }}>Trilhas disponíveis para suas turmas.</p>
+          </div>
+        </div>
+        {paths === null ? <EmptyCard text="Carregando…" />
+          : paths.length === 0 ? <EmptyCard text="Você ainda não tem trilhas." />
+            : <PathGrid>{paths.map((p) => <PathCard key={p.id} p={p}
+                sub={<span><b style={{ color: t.text, fontWeight: 600 }}>{p.class_count}</b> turmas</span>} />)}</PathGrid>}
+      </div>
+    </EducatorShell>
+  );
+}
