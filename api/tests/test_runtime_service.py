@@ -81,3 +81,47 @@ def test_regeneration_passes_prior_approaches_to_diversify(scenario):
 
     regenerate(scenario["enrollment"], scenario["block"], gen)
     assert "passo-a-passo" in seen["tried"]  # sanfona: don't repeat a failed approach
+
+
+def test_regeneration_reopens_for_a_new_attempt(scenario):
+    """After regenerating, the learner returns to awaiting_evaluative (ADR-0007 loop)."""
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])
+    submit_evaluative(scenario["enrollment"], scenario["block"], [1] * 10)  # fail -> regenerating
+
+    res = regenerate(scenario["enrollment"], scenario["block"],
+                     lambda tried: {"approach": "mundo-real", "block": {}})
+    assert res["state"] == "awaiting_evaluative"
+
+    with engine.connect() as conn:
+        state = conn.execute(text(
+            "SELECT state FROM block_run_states WHERE enrollment_id=:e AND block_id=:b"),
+            {"e": scenario["enrollment"], "b": scenario["block"]}).scalar()
+    assert state == "awaiting_evaluative"
+
+
+def test_regeneration_attributes_cost_to_the_educator(scenario):
+    """ADR-0011: regeneration spends the Educator's key — the Attempt is paid by them."""
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])
+    submit_evaluative(scenario["enrollment"], scenario["block"], [1] * 10)
+
+    regenerate(scenario["enrollment"], scenario["block"],
+               lambda tried: {"approach": "mundo-real", "block": {}},
+               paid_by_user_id=scenario["educator"])
+
+    with engine.connect() as conn:
+        paid = conn.execute(text(
+            """SELECT paid_by_user_id FROM attempts
+               WHERE enrollment_id=:e AND block_id=:b AND content_snapshot IS NOT NULL
+               ORDER BY cycle_number DESC LIMIT 1"""),
+            {"e": scenario["enrollment"], "b": scenario["block"]}).scalar()
+    assert paid == scenario["educator"]
+
+
+def test_tried_approaches_lists_prior_descriptions(scenario):
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])
+    submit_evaluative(scenario["enrollment"], scenario["block"], [1] * 10)
+    regenerate(scenario["enrollment"], scenario["block"],
+               lambda tried: {"approach": "passo-a-passo", "block": {}})
+
+    from services.runtime_service import tried_approaches
+    assert tried_approaches(scenario["enrollment"], scenario["block"]) == ["passo-a-passo"]

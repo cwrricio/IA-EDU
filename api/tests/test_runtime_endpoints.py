@@ -1,10 +1,12 @@
 """Runtime HTTP endpoints (#10/#11 at the HTTP boundary + #4 enforcement):
 expose the adaptive runtime, deriving the learner identity from the JWT (never the
 body) and enforcing that the enrollment belongs to the caller (ADR-0013)."""
+import pytest
 from fastapi.testclient import TestClient
 
 from main import app
 from services.auth import create_access_token
+from controllers.runtime import get_regenerator
 
 client = TestClient(app)
 
@@ -62,6 +64,59 @@ def test_endpoint_rejects_non_owner(scenario):
     r = client.post(
         f"/api/enrollments/{scenario['enrollment']}/blocks/{scenario['block']}/diagnostic",
         json={"selected": [0, 1, 2, 3]},
+        headers=_auth(intruder),
+    )
+    assert r.status_code == 403
+
+
+@pytest.fixture
+def fake_llm_regen():
+    """Override the regenerator dependency so the endpoint never calls real OpenAI.
+    Captures who the cost is attributed to (must be the educator, ADR-0011)."""
+    seen = {}
+
+    async def _regen(enrollment_id, block_id, educator_id):
+        seen["educator_id"] = educator_id
+        return {"approach": "mundo-real", "block": {"conteudo": [{"titulo": "Novo"}]}}
+
+    app.dependency_overrides[get_regenerator] = lambda: _regen
+    yield seen
+    app.dependency_overrides.pop(get_regenerator, None)
+
+
+def _fail_evaluative(scenario, token):
+    client.post(
+        f"/api/enrollments/{scenario['enrollment']}/blocks/{scenario['block']}/diagnostic",
+        json={"selected": [3, 3, 3, 3]}, headers=_auth(token))
+    client.post(
+        f"/api/enrollments/{scenario['enrollment']}/blocks/{scenario['block']}/evaluative",
+        json={"selected": [1] * 10}, headers=_auth(token))  # fail -> regenerating
+
+
+def test_regenerate_endpoint_uses_educator_key_and_reopens(scenario, fake_llm_regen):
+    token = _learner_token(scenario)
+    _fail_evaluative(scenario, token)
+
+    r = client.post(
+        f"/api/enrollments/{scenario['enrollment']}/blocks/{scenario['block']}/regenerate",
+        headers=_auth(token),
+    )
+    assert r.status_code == 200
+    assert r.json()["state"] == "awaiting_evaluative"
+    # the regeneration was charged to the educator who owns the path (not the learner)
+    assert fake_llm_regen["educator_id"] == scenario["educator"]
+
+
+def test_regenerate_endpoint_requires_auth(scenario, fake_llm_regen):
+    r = client.post(
+        f"/api/enrollments/{scenario['enrollment']}/blocks/{scenario['block']}/regenerate")
+    assert r.status_code == 401
+
+
+def test_regenerate_endpoint_rejects_non_owner(scenario, fake_llm_regen):
+    intruder = create_access_token({"id": 999999, "role": "learner", "email": "x@x"})
+    r = client.post(
+        f"/api/enrollments/{scenario['enrollment']}/blocks/{scenario['block']}/regenerate",
         headers=_auth(intruder),
     )
     assert r.status_code == 403

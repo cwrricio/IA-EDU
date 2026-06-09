@@ -289,6 +289,31 @@ class LLMService:
         )
         return self._clean_and_validate_json(response.choices[0].message.content)
 
+    # Pedagogical approaches the runtime rotates through on regeneration (sanfona,
+    # ADR-0007/0008). Free-text labels; the macro later clusters them (#14).
+    REGEN_APPROACHES = [
+        "exemplos do mundo real",
+        "passo a passo guiado",
+        "analogias do cotidiano",
+        "perguntas socráticas",
+        "estudo de caso",
+    ]
+
+    async def regenerate_block(self, topic_title, objectives, tried):
+        """Re-work a Block for a Learner who failed the Evaluative (ADR-0007/0009):
+        pick an Approach not yet tried (diversify away from failed ones) and generate
+        a fresh self-contained Block on it. Returns {"approach", "block"}."""
+        tried = tried or []
+        remaining = [a for a in self.REGEN_APPROACHES if a not in tried]
+        approach = remaining[0] if remaining else self.REGEN_APPROACHES[len(tried) % len(self.REGEN_APPROACHES)]
+        context = (
+            f"Reformule a explicação deste tópico usando a abordagem pedagógica: '{approach}'. "
+            f"NÃO repita estas abordagens já tentadas e que falharam: {tried}. "
+            "Mantenha o mesmo objetivo de aprendizagem, mas mude o enquadramento e os exemplos."
+        )
+        block = await self.generate_block(topic_title, objectives, context)
+        return {"approach": approach, "block": block}
+
     async def generate_slides(self, title, description, content):
         """Generate educational slides based on content."""
         prompt = f"""

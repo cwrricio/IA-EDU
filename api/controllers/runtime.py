@@ -19,6 +19,34 @@ def _require_enrollment_owner(enrollment_id: int, user: dict):
         raise HTTPException(status_code=403, detail="Esta matrícula não é sua")
 
 
+def _resolve_block_educator(block_id: int) -> int:
+    """The Educator who owns this Block's Path — whose key pays for regeneration (ADR-0011)."""
+    row = fetch_one(
+        """SELECT c.created_by FROM blocks bl
+           JOIN learning_paths lp ON lp.id = bl.learning_path_id
+           JOIN courses c ON c.id = lp.course_id
+           WHERE bl.id = :b""",
+        b=block_id,
+    )
+    if not row:
+        raise HTTPException(status_code=404, detail="Bloco não encontrado")
+    return row["created_by"]
+
+
+def get_regenerator():
+    """Dependency: an async `regen(enrollment_id, block_id, educator_id)` that produces
+    {"approach", "block"} on the Educator's key. Overridden in tests to avoid real LLM calls."""
+    from services.llm_service import LLMService
+
+    async def _regen(enrollment_id: int, block_id: int, educator_id: int):
+        tried = runtime_service.tried_approaches(enrollment_id, block_id)
+        block = fetch_one("SELECT title FROM blocks WHERE id = :b", b=block_id)
+        llm = LLMService.for_educator(educator_id)
+        return await llm.regenerate_block(block["title"], "", tried)
+
+    return _regen
+
+
 @router.post("/enrollments/{enrollment_id}/blocks/{block_id}/diagnostic")
 async def submit_diagnostic(enrollment_id: int, block_id: int,
                             data: dict = Body(...), user: dict = Depends(require_role("learner"))):
@@ -31,3 +59,15 @@ async def submit_evaluative(enrollment_id: int, block_id: int,
                             data: dict = Body(...), user: dict = Depends(require_role("learner"))):
     _require_enrollment_owner(enrollment_id, user)
     return runtime_service.submit_evaluative(enrollment_id, block_id, data["selected"])
+
+
+@router.post("/enrollments/{enrollment_id}/blocks/{block_id}/regenerate")
+async def regenerate(enrollment_id: int, block_id: int,
+                     user: dict = Depends(require_role("learner")), regen=Depends(get_regenerator)):
+    """Re-work a failing Block on the Educator's key (ADR-0007/0011) and reopen the run
+    for another Evaluative. The Learner triggers it but pays nothing."""
+    _require_enrollment_owner(enrollment_id, user)
+    educator_id = _resolve_block_educator(block_id)
+    produced = await regen(enrollment_id, block_id, educator_id)
+    return runtime_service.regenerate(
+        enrollment_id, block_id, lambda _tried: produced, paid_by_user_id=educator_id)

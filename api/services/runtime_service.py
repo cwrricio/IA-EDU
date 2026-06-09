@@ -67,11 +67,23 @@ def submit_evaluative(enrollment_id, block_id, selected):
     return {"score": score, "passed": passed, "state": state, "cycle": cycle}
 
 
-def regenerate(enrollment_id, block_id, generate_fn):
+def tried_approaches(enrollment_id, block_id):
+    """The approach descriptions already attempted on this (Learner, Block) — the
+    sanfona seed so regeneration diversifies instead of repeating a failed one."""
+    with engine.connect() as conn:
+        return [r[0] for r in conn.execute(text(
+            """SELECT approach_description FROM attempts
+               WHERE enrollment_id=:e AND block_id=:b AND approach_description IS NOT NULL
+               ORDER BY cycle_number"""),
+            {"e": enrollment_id, "b": block_id}).all()]
+
+
+def regenerate(enrollment_id, block_id, generate_fn, paid_by_user_id=None):
     """Produce a new representation for a failing Learner and persist it as a new
-    Attempt snapshot (ADR-0007/0009). `generate_fn(tried_approaches)` returns
-    {"approach": str, "block": dict}; passing the already-tried approaches lets the
-    generator diversify (sanfona) instead of repeating a failed one."""
+    Attempt snapshot (ADR-0007/0009), then reopen the run for another Evaluative
+    (regenerating -> awaiting_evaluative; the loop is unbounded). `generate_fn(tried)`
+    returns {"approach": str, "block": dict}; `paid_by_user_id` attributes the cost to
+    the Educator whose key was spent (ADR-0011)."""
     import json
 
     with engine.begin() as conn:
@@ -84,11 +96,20 @@ def regenerate(enrollment_id, block_id, generate_fn):
             "SELECT count(*) FROM attempts WHERE enrollment_id=:e AND block_id=:b"),
             {"e": enrollment_id, "b": block_id}).scalar()
         conn.execute(text(
-            """INSERT INTO attempts (enrollment_id, block_id, cycle_number, approach_description, content_snapshot)
-               VALUES (:e,:b,:c,:appr,:snap)"""),
-            {"e": enrollment_id, "b": block_id, "c": cycle,
+            """INSERT INTO attempts (enrollment_id, block_id, cycle_number, approach_description, content_snapshot, paid_by_user_id)
+               VALUES (:e,:b,:c,:appr,:snap,:paid)"""),
+            {"e": enrollment_id, "b": block_id, "c": cycle, "paid": paid_by_user_id,
              "appr": produced["approach"], "snap": json.dumps(produced["block"])})
+        current = conn.execute(text(
+            "SELECT state FROM block_run_states WHERE enrollment_id=:e AND block_id=:b"),
+            {"e": enrollment_id, "b": block_id}).scalar()
+        state = transition(current or "regenerating", "retook")
+        conn.execute(text(
+            """INSERT INTO block_run_states (enrollment_id, block_id, state)
+               VALUES (:e,:b,:s)
+               ON CONFLICT (enrollment_id, block_id) DO UPDATE SET state=:s, updated_at=now()"""),
+            {"e": enrollment_id, "b": block_id, "s": state})
 
-    return {"cycle": cycle, "approach": produced["approach"], "tried_before": tried}
+    return {"cycle": cycle, "approach": produced["approach"], "tried_before": tried, "state": state}
 
 

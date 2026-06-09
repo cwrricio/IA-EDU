@@ -34,7 +34,7 @@ volume to re-apply: `docker compose down -v`).
 | 3 | JWT auth (argon2) + role/ownership enforcement | #3, #4 | login **done**; enforcement applied per-controller as they migrate |
 | 4 | Educator BYO key + provider-abstracted OpenAI client | #5, #6 | **done** |
 | 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
-| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11 | **core + HTTP endpoints done via TDD** (26 tests) — real-LLM regen next |
+| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD** (32 tests): state machine, endpoints, **regeneration on the educator key** (sanfona). #12 image-ON pending #9 |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
 | 8 | Migrate front to the new design system | #17–#22 | **#17 done** (`app/src/ui/` complete, gallery `/ui`); screens #18–#22 next |
 
@@ -100,18 +100,25 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
   diagnostic **21** (20–30), evaluative 10, persisted. Test user: educator **Emanuel**
   (`emanuel@mentoria.edu` / `emanuel123`), who owns path 1.
 
-### #10+#11 (HTTP) — runtime endpoints (done via TDD)
-- `controllers/runtime.py`: `POST /api/enrollments/{id}/blocks/{id}/diagnostic` and
-  `.../evaluative`. Learner identity from the JWT, enrollment-ownership enforced (#4/ADR-0013):
+### #10+#11+#12 (HTTP) — runtime endpoints + regeneration (done via TDD)
+- `controllers/runtime.py`: `POST /api/enrollments/{id}/blocks/{id}/diagnostic`, `.../evaluative`,
+  and `.../regenerate`. Learner identity from the JWT, enrollment-ownership enforced (#4/ADR-0013):
   no token → 401, non-owner → 403. Wired in `main.py`.
-- `tests/test_runtime_endpoints.py` (4 tests, FastAPI `TestClient`): banding/routing,
-  evaluative pass, auth required, ownership rejection.
+- **Regeneration (#11/#12):** the learner triggers it but it runs on the **Educator's key**
+  (`_resolve_block_educator` → path/course owner; `paid_by_user_id` = educator, ADR-0011).
+  `llm_service.regenerate_block` rotates a pedagogical Approach not yet tried (sanfona/diversify,
+  ADR-0007/0008); `runtime_service.regenerate` persists the Attempt snapshot and reopens the run
+  (`regenerating` → `awaiting_evaluative`, unbounded). LLM is injected via the `get_regenerator`
+  dependency, so tests override it (no real OpenAI).
+- **#12 image policy:** the OFF/default path (text/structure only, reuse Base Version images) is
+  in place; the ON path (AI images on the educator key → MinIO) is pending **#9** plumbing.
+- `tests/test_runtime_endpoints.py` + `tests/test_runtime_service.py` (32 total): banding/routing,
+  evaluative pass, regeneration reopen + educator cost attribution, auth + ownership.
 
 ## Next step
-**Task 6 / Issue #12** — real-LLM Regeneration on the educator's key: a `POST .../regenerate`
-endpoint that calls `runtime_service.regenerate` with a `generate_fn` backed by the educator's
-LLM (sanfona/diversification already covered by the service + tests), plus the educator image
-policy on regeneration. Then **Task 7 / Macro Agent** (#13/#14/#15).
+**Task 7 / Macro Agent** (#13 per-Learner Approach Affinity, #14 versioned Clustering Runs over
+the free-text approaches, #15 Educator briefings/digest) — feeds the micro's diversification.
+Image plumbing **#9** (authoring image toggle → MinIO) unblocks the #12 image-ON path.
 
 ## Known cleanup owed (not blocking)
 - Merge conflicts still open in `package-lock.json` (root) and `.gitignore`
