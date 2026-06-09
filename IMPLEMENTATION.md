@@ -1,0 +1,82 @@
+# MentorIA — Implementation Status & Roadmap
+
+Resumable checkpoint for the architectural overhaul. Source of truth for *decisions*
+is `CONTEXT.md` + `docs/adr/0007–0013`; this file tracks *implementation progress*.
+
+- **Issues (GitHub):** https://github.com/cwrricio/IA-EDU/issues (#1–#23)
+- **Kanban board:** https://github.com/users/cwrricio/projects/3
+- **Design direction (locked):** original blue + owl identity, optimized + soft dark —
+  see `app/src/pages/_prototype/NOTES.md` and the live prototype at `/prototype`.
+
+## How to resume / run
+
+```bash
+# Postgres + MinIO + API (validated working):
+docker compose up -d postgres minio minio-init api
+curl http://localhost:8000/health        # → {"status":"ok","db":true}
+
+# Front (dev, fast iteration):
+cd app && npm run dev                     # http://localhost:5173  (prototype at /prototype)
+# OR the web container (stop the local dev first — both want :5173):
+# docker compose up -d --build web
+```
+
+Ports: Postgres host **5433**→5432 (avoids a local Postgres on 5432); MinIO 9000/9001;
+API 8000; web 5173. Postgres applies `mentoria.sql` on first boot (drop the `pgdata`
+volume to re-apply: `docker compose down -v`).
+
+## Task roadmap (dependency order)
+
+| # | Task | Issues | Status |
+|---|------|--------|--------|
+| 1 | Dockerize stack (API + web + Postgres + MinIO) | #1 | **done** (web container deferred) |
+| 2 | Postgres schema + seed import from `database.json` | #2 | **done** |
+| 3 | JWT auth (argon2) + role/ownership enforcement | #3, #4 | in progress — **next** |
+| 4 | Educator BYO key + provider-abstracted OpenAI client | #5, #6 | pending |
+| 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | pending |
+| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11 | pending |
+| 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
+| 8 | Migrate front to the new design system | #17–#22 | **started** (`app/src/ui/` foundation) |
+
+Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done**),
+#23 pedagogy review.
+
+## Done so far
+
+### #1 — Dockerize (core validated)
+- `docker-compose.yml`: postgres, minio, minio-init (bucket), api, web. `docker compose config` valid.
+- `api/Dockerfile`, `app/Dockerfile`, `.dockerignore` for both.
+- **`requirements.txt` rewritten** (resolved a merge conflict; dropped groq/oracledb;
+  added Postgres/JWT/argon2/cryptography/openai/minio/pypdf).
+- `/health` endpoint (lazy DB check) added to `api/main.py`.
+- **Boot fixes** so the API imports without the old stack:
+  - `services/llm_service.py`: Groq import made **lazy** (real OpenAI swap is #6/Task 4).
+  - `controllers/document.py`: `PyPDF2` → `pypdf`; removed module-level `LLMService()`.
+- **Verified:** Postgres `healthy` + `mentoria.sql` applied clean (27 tables, 7 enums, 0 errors);
+  MinIO `healthy` + bucket `mentoria-assets/`; API `healthy`, `/health` → `db:true`.
+- **Remaining:** bring up the `web` container (conflicts with local dev on :5173) to call #1 fully done.
+
+### #8 (front) — design system foundation started
+- `app/src/ui/theme.js` (tokens light/soft-dark + `ThemeProvider`/`useTheme`),
+  `Owl.jsx`, `components.jsx` (Button, Card, Field, Input, Pill, Tag, RoleChip, ThemeToggle).
+- The throwaway prototype (`app/src/pages/_prototype/`, route `/prototype`) is the visual
+  reference; delete it once screens are migrated.
+
+### #2 — Seed import (done)
+- `api/scripts/seed_from_json.py` imports `database.json` → Postgres (run:
+  `docker compose exec api python scripts/seed_from_json.py`; idempotent — truncates first).
+  `database.json` is mounted read-only into the api container at `/app/seed/`.
+- **Verified:** users=3, courses=6 (match JSON); paths=6, blocks=25, slides=242, quizzes=48,
+  classes=3, enrollments=7. Passwords argon2id; roles mapped (admin/learner/educator);
+  quizzes carry questions+alternatives; enrollment_progress timestamps set.
+
+## Next step
+**Task 3 / Issues #3+#4** — JWT auth: DB-backed login with argon2 verify, issue access+refresh
+tokens, derive identity from the token (remove `user_id` from request bodies), server-side
+role/ownership enforcement.
+
+## Known cleanup owed (not blocking)
+- Merge conflicts still open in `package-lock.json` (root) and `.gitignore`
+  (`api/requirements.txt` and `app/package-lock.json` were resolved during this work).
+- `services/llm_service.py` still references Groq under the lazy import — replaced in Task 4 (#6).
+- Course→Path/Block vocabulary: schema already uses the new names; the old JSON seeds map onto them (Task 2).

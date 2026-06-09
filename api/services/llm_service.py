@@ -1,15 +1,24 @@
 import os
 import json
 import re
-from groq import Groq
 from dotenv import load_dotenv
 
 load_dotenv()  # Load environment variables from .env file
+
+# NOTE: the Groq client is being replaced by a provider-abstracted OpenAI client
+# (issue #6 / ADR-0011). Until then this import is lazy so the app boots without
+# the `groq` package installed; calling a method without it raises a clear error.
 
 
 class LLMService:
     def __init__(self):
         api_key = os.getenv("GROQ_API_KEY")
+        try:
+            from groq import Groq
+        except ModuleNotFoundError as exc:
+            raise RuntimeError(
+                "LLM client not available yet — pending the OpenAI provider swap (issue #6)."
+            ) from exc
         if not api_key:
             raise ValueError("GROQ_API_KEY not found in environment variables")
 

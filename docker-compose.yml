@@ -61,6 +61,7 @@ services:
     volumes:
       - ./api:/app
       - /app/venv
+      - ./database.json:/app/seed/database.json:ro   # legacy seed source (issue #2)
     depends_on:
       postgres:
         condition: service_healthy

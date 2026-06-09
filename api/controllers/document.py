@@ -2,12 +2,10 @@ import os
 import tempfile
 from fastapi import APIRouter, UploadFile, File, Depends
 from services.llm_service import LLMService
-import PyPDF2
+from pypdf import PdfReader
 import io
 
 router = APIRouter(prefix="/api", tags=["documents"])
-
-llm_service = LLMService()
 
 @router.post("/upload-document")
 async def upload_document(file: UploadFile = File(...), llm_service: LLMService = Depends(lambda: LLMService())):
@@ -43,7 +41,7 @@ async def upload_document(file: UploadFile = File(...), llm_service: LLMService 
 def extract_text_from_pdf(pdf_content):
     """Extract text from PDF binary content"""
     pdf_file = io.BytesIO(pdf_content)
-    reader = PyPDF2.PdfReader(pdf_file)
+    reader = PdfReader(pdf_file)
     text = ""
     
     # Extract text from each page
