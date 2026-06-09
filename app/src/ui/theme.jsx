@@ -11,20 +11,22 @@ export function tokens(dark) {
       blue: "#22405f", blueBtn: "#3a9ae0", blueStrong: "#4a78f0", blueSoft: "rgba(58,154,224,.16)",
       blueBar: "#22405f", orange: "#ffa838",
       text: "#e7eef7", muted: "#9fb1c6", line: "#2b3a4f", dash: "#3a4d66",
-      bg: "#141c28", surface: "#1e2a3b", surfaceAlt: "#243345",
+      bg: "#141c28", surface: "#1e2a3b", surfaceAlt: "#243345", white: "#1e2a3b",
       shadow: "0 10px 30px rgba(0,0,0,.35)",
       owlStroke: "#15446a", owlBody: "#3aa6e8",
       ok: ["#193a2a", "#7fdca0"], warn: ["#3a2e16", "#ffce8a"],
+      circle1: "rgba(58,154,224,.16)", circle2: "rgba(74,120,240,.12)", circle3: "rgba(120,200,255,.08)",
     }
     : {
       dark: false,
       blue: "#7dbcea", blueBtn: "#2f96df", blueStrong: "#265ee8", blueSoft: "#e7f3fc",
       blueBar: "#2f96df", orange: "#ff9300",
       text: "#3f3f3f", muted: "#7a7a7a", line: "#e5edf5", dash: "#c7d8e9",
-      bg: "#fbfbfc", surface: "#fff", surfaceAlt: "#fbfdff",
+      bg: "#fbfbfc", surface: "#fff", surfaceAlt: "#fbfdff", white: "#fff",
       shadow: "0 8px 24px rgba(20,40,70,.06)",
       owlStroke: "#0b6aa4", owlBody: "#22a8e8",
       ok: ["#e4f5ea", "#1f7a45"], warn: ["#fff3e0", "#b07400"],
+      circle1: "rgba(125,188,234,.30)", circle2: "rgba(47,150,223,.16)", circle3: "rgba(38,94,232,.10)",
     };
 }
 

@@ -36,7 +36,7 @@ volume to re-apply: `docker compose down -v`).
 | 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
 | 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11 | **core + HTTP endpoints done via TDD** (26 tests) — real-LLM regen next |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
-| 8 | Migrate front to the new design system | #17–#22 | **started** (`app/src/ui/` foundation) |
+| 8 | Migrate front to the new design system | #17–#22 | **#17 done** (`app/src/ui/` complete, gallery `/ui`); screens #18–#22 next |
 
 Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done**),
 #23 pedagogy review.
@@ -56,11 +56,15 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
   MinIO `healthy` + bucket `mentoria-assets/`; API `healthy`, `/health` → `db:true`.
 - **Remaining:** bring up the `web` container (conflicts with local dev on :5173) to call #1 fully done.
 
-### #8 (front) — design system foundation started
-- `app/src/ui/theme.js` (tokens light/soft-dark + `ThemeProvider`/`useTheme`),
-  `Owl.jsx`, `components.jsx` (Button, Card, Field, Input, Pill, Tag, RoleChip, ThemeToggle).
-- The throwaway prototype (`app/src/pages/_prototype/`, route `/prototype`) is the visual
-  reference; delete it once screens are migrated.
+### #17 (front) — design system done (extracted from the locked prototype)
+- `app/src/ui/`: `theme.jsx` (tokens light/soft-dark incl. `circle*`/`white` + `ThemeProvider`/
+  `useTheme`), `Owl.jsx`, `Icon.jsx` (`Icon`+`ICONS`), `Shell.jsx` (educator sidebar+topbar),
+  `components.jsx` (Button, Card, Field, Input, Pill, Tag, RoleChip, ThemeToggle, **Switch**,
+  **BgShapes**, **Tabs**), and `index.js` barrel. Faithful to `_prototype/NOTES.md` locked decisions.
+- **Review surface:** gallery route `/ui` (light/dark) + `/ui/shell`. Production build passes.
+- Note: `theme.js`→`theme.jsx` (it returns JSX; esbuild won't parse JSX in `.js`).
+- The throwaway prototype (`app/src/pages/_prototype/`, route `/prototype`) stays as the visual
+  reference; delete it + `/ui` showcase once screens #18–#22 are migrated.
 
 ### #2 — Seed import (done)
 - `api/scripts/seed_from_json.py` imports `database.json` → Postgres (run:

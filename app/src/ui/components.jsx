@@ -65,3 +65,44 @@ export function RoleChip({ role = "professor", name }) {
     </span>
   );
 }
+
+// on/off pill switch — image toggles (Geração/Perfil) and any boolean setting
+export function Switch({ on, onChange }) {
+  const { t } = useTheme();
+  return (
+    <button role="switch" aria-checked={on} onClick={() => onChange && onChange(!on)}
+      style={{ width: 42, height: 24, borderRadius: 999, border: 0, cursor: "pointer", background: on ? t.blueBtn : t.dash, position: "relative", flex: "0 0 42px" }}>
+      <span style={{ position: "absolute", top: 3, left: on ? 21 : 3, width: 18, height: 18, borderRadius: 999, background: "#fff", transition: "left .15s ease" }} />
+    </button>
+  );
+}
+
+// decorative blurred circles — LOGIN surface only
+export function BgShapes() {
+  const { t } = useTheme();
+  return (
+    <div style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0 }}>
+      <div style={{ position: "absolute", width: 420, height: 420, borderRadius: 999, background: t.circle1, filter: "blur(10px)", top: -120, left: -90 }} />
+      <div style={{ position: "absolute", width: 300, height: 300, borderRadius: 999, background: t.circle2, filter: "blur(8px)", bottom: -90, right: -60 }} />
+      <div style={{ position: "absolute", width: 200, height: 200, borderRadius: 999, background: t.circle3, filter: "blur(6px)", top: 80, right: 160 }} />
+    </div>
+  );
+}
+
+// underline tabs — `tabs` is [value, label][]; controlled via `value`/`onChange`
+export function Tabs({ tabs, value, onChange }) {
+  const { t } = useTheme();
+  return (
+    <div style={{ display: "inline-flex", gap: 36, borderBottom: `2px solid ${t.line}` }}>
+      {tabs.map(([k, label]) => {
+        const on = k === value;
+        return (
+          <button key={k} onClick={() => onChange && onChange(k)}
+            style={{ border: 0, background: "transparent", cursor: "pointer", fontSize: 17, fontWeight: on ? 700 : 500, color: on ? t.text : t.muted, padding: "0 0 12px", marginBottom: -2, borderBottom: `3px solid ${on ? t.orange : "transparent"}`, fontFamily: "inherit" }}>
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
