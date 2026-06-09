@@ -1,24 +1,17 @@
 from fastapi import APIRouter, Depends
-import json
-from services.llm_service import LLMService, educator_llm
+from services.authoring_agent import AuthoringAgent, educator_agent
 
 router = APIRouter(prefix="/api", tags=["syllabus"])
 
 
 @router.post("/generate-syllabus")
 async def generate_syllabus(
-    data: dict, llm_service: LLMService = Depends(educator_llm)
+    data: dict, agent: AuthoringAgent = Depends(educator_agent)
 ):
-    # Process data through the LLM service
+    # The Authoring Agent derives the Summary topics (Curation Gate — educator edits)
     try:
         context = data.get("context", "AI in education")
-        print(f"Processing context for syllabus: {context}")
-        
-        # The response is already a Python dictionary, no need for additional processing
-        result = await llm_service.generate_syllabus(context)
-        print(f"Raw syllabus response: {result}")
-        
-        return result
+        return await agent.derive_summary(context)
     except Exception as e:
         print(f"Error in generate_syllabus: {type(e).__name__}: {str(e)}")
         # Fallback to example data if there's an error

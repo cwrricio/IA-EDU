@@ -17,6 +17,9 @@ cryptography>=43.0.0          # encrypt BYO API keys at rest (ADR-0011)
 # LLM (OpenAI-first, provider-abstracted — ADR-0011)
 openai>=1.40.0
 
+# Agent framework (ADR-0002/0005/0008) — Authoring Agent, model-agnostic on the educator key
+agno>=1.1.0
+
 # Object storage (MinIO — ADR-0012)
 minio>=7.2.0
 

@@ -35,14 +35,15 @@ def _resolve_block_educator(block_id: int) -> int:
 
 def get_regenerator():
     """Dependency: an async `regen(enrollment_id, block_id, educator_id)` that produces
-    {"approach", "block"} on the Educator's key. Overridden in tests to avoid real LLM calls."""
-    from services.llm_service import LLMService
+    {"approach", "block"} via the Authoring Agent on the Educator's key (ADR-0008/0011).
+    Overridden in tests to avoid real LLM calls."""
+    from services.authoring_agent import AuthoringAgent
 
     async def _regen(enrollment_id: int, block_id: int, educator_id: int):
         tried = runtime_service.tried_approaches(enrollment_id, block_id)
         block = fetch_one("SELECT title FROM blocks WHERE id = :b", b=block_id)
-        llm = LLMService.for_educator(educator_id)
-        return await llm.regenerate_block(block["title"], "", tried)
+        agent = AuthoringAgent.for_educator(educator_id)
+        return await agent.regenerate_block(block["title"], "", tried)
 
     return _regen
 

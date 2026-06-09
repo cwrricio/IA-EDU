@@ -1,14 +1,14 @@
 import os
 import tempfile
 from fastapi import APIRouter, UploadFile, File, Depends
-from services.llm_service import LLMService, educator_llm
+from services.authoring_agent import AuthoringAgent, educator_agent
 from pypdf import PdfReader
 import io
 
 router = APIRouter(prefix="/api", tags=["documents"])
 
 @router.post("/upload-document")
-async def upload_document(file: UploadFile = File(...), llm_service: LLMService = Depends(educator_llm)):
+async def upload_document(file: UploadFile = File(...), agent: AuthoringAgent = Depends(educator_agent)):
     # Read the file content
     content = await file.read()
     
@@ -21,8 +21,8 @@ async def upload_document(file: UploadFile = File(...), llm_service: LLMService 
             # Process as regular text file
             text_content = content.decode("utf-8")
         
-        # Process the document content with LLM
-        analysis = await llm_service.process_document(text_content)
+        # Analyze the Source with the Authoring Agent
+        analysis = await agent.analyze_source(text_content)
         
         return {
             "message": "Document processed successfully",

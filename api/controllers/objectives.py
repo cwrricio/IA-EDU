@@ -1,24 +1,17 @@
 from fastapi import APIRouter, Depends
-import json
-from services.llm_service import LLMService, educator_llm
+from services.authoring_agent import AuthoringAgent, educator_agent
 
 router = APIRouter(prefix="/api", tags=["objectives"])
 
 
 @router.post("/generate-objectives")
 async def generate_objectives(
-    data: dict, llm_service: LLMService = Depends(educator_llm)
+    data: dict, agent: AuthoringAgent = Depends(educator_agent)
 ):
-    # Process data through the LLM service
+    # The Authoring Agent proposes objectives (Curation Gate — educator edits/approves)
     try:
         context = data.get("context", "AI in education")
-        print(f"Processing context: {context}")
-        
-        # The response is already a Python dictionary, no need for additional processing
-        result = await llm_service.generate_objectives(context)
-        print(f"Raw response: {result}")
-        
-        return result
+        return await agent.propose_objectives(context)
     except Exception as e:
         print(f"Error in generate_objectives: {type(e).__name__}: {str(e)}")
         # Fallback to example data if there's an error

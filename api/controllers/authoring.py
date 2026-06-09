@@ -4,7 +4,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException
 
 from services.auth import require_role, get_current_user
 from services.db import fetch_one, fetch_all
-from services.llm_service import LLMService
+from services.authoring_agent import AuthoringAgent
 from services import authoring_service
 
 router = APIRouter(prefix="/api", tags=["authoring"])
@@ -49,9 +49,9 @@ async def generate_blocks(path_id: int, data: dict = Body(default={}), user: dic
     from openai import AuthenticationError, OpenAIError
 
     _require_path_owner(path_id, user)
-    llm = LLMService.for_educator(user["id"])
+    agent = AuthoringAgent.for_educator(user["id"])
     try:
-        return await authoring_service.generate_path_blocks(path_id, llm, data.get("context", ""), data.get("limit"))
+        return await authoring_service.generate_path_blocks(path_id, agent, data.get("context", ""), data.get("limit"))
     except AuthenticationError:
         raise HTTPException(status_code=400, detail="Chave de IA inválida ou ausente. Atualize sua chave no Perfil.")
     except OpenAIError as e:
