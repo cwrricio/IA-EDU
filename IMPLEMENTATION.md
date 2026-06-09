@@ -86,10 +86,20 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
 - **Verified:** no key → 400; learner → 403; key stored Fernet-encrypted (never returned);
   generation with key → 200.
 
+### #7 — Authoring pipeline (done, verified with a real key)
+- `llm_service.generate_block` (new-model Block), `services/authoring_service.py`
+  (one Block per topic → persists blocks/slides/quizzes), `controllers/authoring.py`
+  (`POST /paths/{id}/generate-blocks` educator+ownership, `GET /paths/{id}/blocks`).
+- Fixed a latent bug: the `generate_*` methods had been nested inside `educator_llm`
+  (so #6's generation was silently hitting fallbacks) — methods restored to the class.
+- **Verified (gpt-4o-mini):** 1 real Block, full stage sequence incl. **block_summary**,
+  diagnostic **21** (20–30), evaluative 10, persisted. Test user: educator **Emanuel**
+  (`emanuel@mentoria.edu` / `emanuel123`), who owns path 1.
+
 ## Next step
-**Task 5 / Issue #7** — authoring pipeline on the new model: each Summary topic → a Block
-with its own Diagnostic (coverage-sized ~20–30) + Evaluative + new Block Summary stage;
-persist generated blocks/slides into Postgres (move generation off the JSON controllers).
+**Task 6 / Issues #10+#11** — adaptive runtime: the per-(Learner, Block) run-state machine
+(Diagnostic banding → binary routing, Alta→Block Summary), then the Evaluative + Attempt +
+**unbounded Regeneration** (sanfona, approach diversification) on the educator's key.
 
 ## Known cleanup owed (not blocking)
 - Merge conflicts still open in `package-lock.json` (root) and `.gitignore`
