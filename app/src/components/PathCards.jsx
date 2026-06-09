@@ -3,7 +3,7 @@ import { useTheme, Card, Icon, ICONS } from "../ui";
 
 const CARD_COLORS = ["#2f96df", "#ff9300", "#5fa6db", "#7c6cff", "#1f9d6b", "#d8643a"];
 
-export function PathCard({ p, onClick, sub }) {
+export function PathCard({ p, onClick, sub, badge }) {
   const { t } = useTheme();
   const color = CARD_COLORS[(p.id || p.path_id || 0) % CARD_COLORS.length];
   return (
@@ -13,6 +13,7 @@ export function PathCard({ p, onClick, sub }) {
           <div style={{ width: 40, height: 40, borderRadius: 11, background: color, display: "grid", placeItems: "center", color: "#fff" }}>
             <Icon d={ICONS.trail} />
           </div>
+          {badge}
         </div>
         <h3 style={{ fontSize: 18, fontWeight: 700, margin: "14px 0 3px", letterSpacing: "-.2px" }}>{p.title}</h3>
         <div style={{ color: t.muted, fontSize: 13.5 }}>{p.course_title}</div>

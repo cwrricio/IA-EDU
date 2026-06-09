@@ -1,127 +1,238 @@
-// Geração (#21) — create a Trilha (course+path+objectives+topics) then generate its
-// Blocks on the educator's key. Each topic becomes a Block; each Block can then be
-// opened in the Canva-like editor.
+// Geração (#21/#22) — HITL authoring wizard driven by the Authoring Agent (AGNO).
+// Materiais (upload) → Objetivos → Tópicos → Blocos → Publicar. The Agent SUGGESTS at
+// each stage; the professor edits and validates (Curation Gate) before the next.
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import EducatorShell from "../../components/EducatorShell";
 import { useTheme, Card, Button, Switch, Icon, ICONS } from "../../ui";
 
+const STEPS = ["Materiais", "Objetivos", "Tópicos", "Blocos", "Publicar"];
+
+function Stepper({ step }) {
+  const { t } = useTheme();
+  return (
+    <div style={{ display: "flex", gap: 8, marginBottom: 22, flexWrap: "wrap" }}>
+      {STEPS.map((s, i) => {
+        const done = i < step, on = i === step;
+        return (
+          <div key={s} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13.5, fontWeight: on ? 700 : 500, color: on ? t.text : done ? t.blueBtn : t.muted }}>
+            <span style={{ width: 24, height: 24, borderRadius: 999, display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700, color: "#fff", background: on ? t.blueBtn : done ? t.blueStrong : t.dash }}>{i + 1}</span>
+            {s}{i < STEPS.length - 1 && <span style={{ color: t.line }}>›</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function GeracaoPage() {
   const { t } = useTheme();
   const navigate = useNavigate();
-  const [title, setTitle] = useState("");
-  const [objectives, setObjectives] = useState("");
-  const [topics, setTopics] = useState(["", ""]);
-  const [drag, setDrag] = useState(null);
-  const [images, setImages] = useState(false);
-  const [pathId, setPathId] = useState(null);
-  const [blocks, setBlocks] = useState(null);
+  const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState(null);
 
+  const [title, setTitle] = useState("");
+  const [context, setContext] = useState("");      // analysis of the uploaded Source
+  const [analysis, setAnalysis] = useState("");
+  const [images, setImages] = useState(false);
+  const [pathId, setPathId] = useState(null);
+  const [objectives, setObjectives] = useState([]); // editable lines
+  const [topics, setTopics] = useState([]);         // editable lines
+  const [drag, setDrag] = useState(null);
+  const [blocks, setBlocks] = useState(null);
+
   const flash = (kind, text) => { setStatus({ kind, text }); if (kind === "ok") setTimeout(() => setStatus(null), 4000); };
-  const setTopic = (i, v) => setTopics(topics.map((x, j) => (j === i ? v : x)));
-  const addTopic = () => setTopics([...topics, ""]);
-  const rmTopic = (i) => setTopics(topics.filter((_, j) => j !== i));
+  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${t.line}`, borderRadius: 10, background: t.surfaceAlt, padding: "12px 14px", fontSize: 15, color: t.text };
+  const err = (e, fallback) => flash("warn", e?.response?.data?.detail || fallback);
+
+  // editable line list helpers
+  const setLine = (arr, set, i, v) => set(arr.map((x, j) => (j === i ? v : x)));
+  const addLine = (arr, set) => set([...arr, ""]);
+  const rmLine = (arr, set, i) => set(arr.filter((_, j) => j !== i));
   const onDrop = (i) => { if (drag === null || drag === i) return; const n = [...topics]; const [m] = n.splice(drag, 1); n.splice(i, 0, m); setTopics(n); setDrag(null); };
 
-  const cleanTopics = () => topics.map((s) => s.trim()).filter(Boolean);
+  // --- step actions ---
+  const uploadMaterial = async (file) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const r = await api.uploadSource(file);
+      setAnalysis(r.analysis || ""); setContext(r.analysis || "");
+      flash("ok", `Material analisado (${r.chars} caracteres).`);
+    } catch (e) { err(e, "Falha ao analisar (verifique sua chave de IA no Perfil)."); }
+    finally { setBusy(false); }
+  };
 
-  const create = async () => {
-    const tps = cleanTopics();
+  const startPath = async () => {
     if (!title.trim()) return flash("warn", "Dê um título à trilha.");
-    if (tps.length === 0) return flash("warn", "Adicione ao menos um tópico (vira um bloco).");
     setBusy(true);
     try {
       await api.setImagePrefs(images).catch(() => {});
-      const res = await api.createPath({
-        title: title.trim(),
-        objectives: objectives.split("\n").map((s) => s.trim()).filter(Boolean),
-        topics: tps,
-      });
-      setPathId(res.path_id);
-      flash("ok", `Trilha criada com ${res.topics_created} tópico(s). Agora gere os blocos.`);
-    } catch (e) {
-      flash("warn", e?.response?.data?.detail || "Erro ao criar a trilha.");
-    } finally { setBusy(false); }
+      if (!pathId) {
+        const res = await api.createPath({ title: title.trim() });
+        setPathId(res.path_id);
+      }
+      if (!context) setContext(title.trim());
+      setStep(1);
+    } catch (e) { err(e, "Erro ao criar a trilha."); }
+    finally { setBusy(false); }
+  };
+
+  const suggestObjectives = async () => {
+    setBusy(true);
+    try {
+      const r = await api.suggestObjectives(pathId, context);
+      const lines = [r.general, ...(r.specific || []).map((s) => s.text)].filter(Boolean);
+      setObjectives(lines.length ? lines : [""]);
+    } catch (e) { err(e, "Falha ao sugerir (verifique sua chave de IA)."); }
+    finally { setBusy(false); }
+  };
+  const saveObjectives = async () => {
+    setBusy(true);
+    try { await api.saveObjectives(pathId, objectives.map((s) => s.trim()).filter(Boolean)); setStep(2); }
+    catch (e) { err(e, "Erro ao salvar objetivos."); } finally { setBusy(false); }
+  };
+
+  const suggestTopics = async () => {
+    setBusy(true);
+    try {
+      const r = await api.suggestTopics(pathId, context, objectives.join("; "));
+      setTopics((r.topics || []).map((tp) => tp.title).filter(Boolean));
+    } catch (e) { err(e, "Falha ao sugerir tópicos."); }
+    finally { setBusy(false); }
+  };
+  const saveTopics = async () => {
+    const clean = topics.map((s) => s.trim()).filter(Boolean);
+    if (!clean.length) return flash("warn", "Adicione ao menos um tópico.");
+    setBusy(true);
+    try { await api.saveTopics(pathId, clean); setStep(3); }
+    catch (e) { err(e, "Erro ao salvar tópicos."); } finally { setBusy(false); }
   };
 
   const generate = async () => {
     setBusy(true); setStatus({ kind: "ok", text: "Gerando blocos com IA na sua chave… pode levar um minuto." });
     try {
       const res = await api.generateBlocks(pathId);
-      if (res.error) { flash("warn", res.error); return; }
+      if (res.error) return flash("warn", res.error);
       setBlocks(res.blocks || []);
-      flash("ok", `${res.blocks_created} bloco(s) gerado(s).`);
-    } catch (e) {
-      flash("warn", e?.response?.data?.detail || "Falha na geração (verifique sua chave de IA no Perfil).");
-    } finally { setBusy(false); }
+      flash("ok", `${res.blocks_created} bloco(s) gerado(s). Edite e publique.`);
+    } catch (e) { err(e, "Falha na geração (verifique sua chave de IA no Perfil)."); }
+    finally { setBusy(false); }
   };
 
-  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${t.line}`, borderRadius: 10, background: t.surfaceAlt, padding: "12px 14px", fontSize: 15, color: t.text };
+  const publish = async () => {
+    setBusy(true);
+    try { await api.publishPath(pathId); flash("ok", "Trilha publicada!"); setTimeout(() => navigate("/trilhas"), 800); }
+    catch (e) { err(e, "Erro ao publicar."); } finally { setBusy(false); }
+  };
+
+  const LineList = ({ arr, set, placeholder, drag: dnd }) => (
+    <div style={{ display: "grid", gap: 8 }}>
+      {arr.map((v, i) => (
+        <div key={i} draggable={dnd} onDragStart={() => dnd && setDrag(i)} onDragOver={(e) => dnd && e.preventDefault()} onDrop={() => dnd && onDrop(i)}
+          style={{ display: "flex", alignItems: "center", gap: 8, border: `1px solid ${dnd && drag === i ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 10, padding: "6px 10px", opacity: dnd && drag === i ? 0.5 : 1 }}>
+          {dnd && <span style={{ color: t.muted, cursor: "grab" }}><Icon d={ICONS.grip} size={18} /></span>}
+          <span style={{ color: t.muted, fontSize: 13, width: 18 }}>{i + 1}</span>
+          <input style={{ flex: 1, border: 0, background: "transparent", color: t.text, fontSize: 15, outline: "none", padding: "6px 0" }}
+            value={v} onChange={(e) => setLine(arr, set, i, e.target.value)} placeholder={`${placeholder} ${i + 1}`} />
+          <button onClick={() => rmLine(arr, set, i)} style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 18 }}>×</button>
+        </div>
+      ))}
+      <button onClick={() => addLine(arr, set)} style={{ height: 40, border: `1px dashed ${t.dash}`, borderRadius: 10, background: t.surfaceAlt, color: t.blueBtn, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>+ Adicionar</button>
+    </div>
+  );
+
+  const SuggestBtn = ({ onClick, has }) => (
+    <Button variant="ghost" onClick={onClick} style={{ marginBottom: 14 }}>{busy ? "Consultando IA…" : has ? "Sugerir novamente com IA ✦" : "Sugerir com IA ✦"}</Button>
+  );
 
   return (
     <EducatorShell active="Gerenciar Trilhas">
       <div style={{ maxWidth: 760, margin: "0 auto", padding: "24px 24px 56px" }}>
         <h1 style={{ fontSize: 24, fontWeight: 700, margin: "0 0 2px" }}>Nova trilha</h1>
-        <p style={{ color: t.muted, fontSize: 15, margin: "0 0 22px" }}>Defina os objetivos e os tópicos — cada tópico vira um Bloco.</p>
+        <p style={{ color: t.muted, fontSize: 15, margin: "0 0 22px" }}>A IA sugere cada etapa; você edita e valida antes de seguir.</p>
+        <Stepper step={step} />
 
         {status && (
           <div style={{ background: (status.kind === "ok" ? t.ok : t.warn)[0], color: (status.kind === "ok" ? t.ok : t.warn)[1], borderRadius: 9, padding: "10px 14px", fontSize: 14, marginBottom: 16 }}>{status.text}</div>
         )}
 
         <Card style={{ padding: "26px 28px" }}>
-          <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, marginBottom: 7 }}>Título da trilha</label>
-          <input style={inp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Segurança de Redes" disabled={!!pathId} />
-
-          <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, margin: "18px 0 7px" }}>Objetivos de aprendizagem <span style={{ fontWeight: 400 }}>(um por linha)</span></label>
-          <textarea style={{ ...inp, minHeight: 90, resize: "vertical", fontFamily: "inherit" }} value={objectives} onChange={(e) => setObjectives(e.target.value)} placeholder={"Compreender ameaças\nConfigurar firewalls"} disabled={!!pathId} />
-
-          <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, margin: "18px 0 7px" }}>Tópicos · cada um vira um Bloco <span style={{ fontWeight: 400 }}>(arraste para reordenar)</span></label>
-          <div style={{ display: "grid", gap: 8 }}>
-            {topics.map((tp, i) => (
-              <div key={i} draggable={!pathId} onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={() => onDrop(i)}
-                style={{ display: "flex", alignItems: "center", gap: 8, border: `1px solid ${drag === i ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 10, padding: "6px 10px", opacity: drag === i ? 0.5 : 1 }}>
-                <span style={{ color: t.muted, cursor: pathId ? "default" : "grab" }}><Icon d={ICONS.grip} size={18} /></span>
-                <span style={{ color: t.muted, fontSize: 13, width: 18 }}>{i + 1}</span>
-                <input style={{ flex: 1, border: 0, background: "transparent", color: t.text, fontSize: 15, outline: "none", padding: "6px 0" }}
-                  value={tp} onChange={(e) => setTopic(i, e.target.value)} placeholder={`Tópico ${i + 1}`} disabled={!!pathId} />
-                {!pathId && topics.length > 1 && <button onClick={() => rmTopic(i)} style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 18 }}>×</button>}
+          {step === 0 && (
+            <>
+              <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, marginBottom: 7 }}>Título da trilha</label>
+              <input style={inp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Segurança de Redes" />
+              <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, margin: "18px 0 7px" }}>Material de apoio <span style={{ fontWeight: 400 }}>(PDF/texto, opcional)</span></label>
+              <label style={{ height: 120, border: `2px dashed ${t.dash}`, borderRadius: 12, background: t.surfaceAlt, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: "pointer", color: t.blueBtn }}>
+                <Icon d={<><path d="M12 16V4" /><path d="m6 10 6-6 6 6" /><path d="M4 20h16" /></>} size={24} />
+                <span style={{ fontSize: 14.5, fontWeight: 600, marginTop: 8 }}>Clique para enviar o material</span>
+                <input type="file" accept=".pdf,.txt" style={{ display: "none" }} onChange={(e) => uploadMaterial(e.target.files?.[0])} />
+              </label>
+              {analysis && <div style={{ marginTop: 12, fontSize: 13.5, color: t.muted, background: t.surfaceAlt, borderRadius: 10, padding: "12px 14px", maxHeight: 140, overflow: "auto", whiteSpace: "pre-wrap" }}>{analysis}</div>}
+              <div style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between", background: t.blueSoft, borderRadius: 12, padding: "12px 16px", fontSize: 14 }}>
+                <span style={{ color: t.blueBtn }}>Geração na <b>sua chave</b> · OpenAI</span>
+                <label style={{ display: "flex", alignItems: "center", gap: 10, color: t.blueBtn }}>Gerar imagens com IA<Switch on={images} onChange={setImages} /></label>
               </div>
-            ))}
-          </div>
-          {!pathId && <button onClick={addTopic} style={{ marginTop: 8, height: 42, width: "100%", border: `1px dashed ${t.dash}`, borderRadius: 10, background: t.surfaceAlt, color: t.blueBtn, fontSize: 14.5, fontWeight: 600, cursor: "pointer" }}>+ Adicionar tópico</button>}
+            </>
+          )}
 
-          <div style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between", background: t.blueSoft, borderRadius: 12, padding: "12px 16px", fontSize: 14 }}>
-            <span style={{ color: t.blueBtn }}>Geração na <b>sua chave</b> · OpenAI</span>
-            <label style={{ display: "flex", alignItems: "center", gap: 10, color: t.blueBtn }}>Gerar imagens com IA<Switch on={images} onChange={setImages} /></label>
-          </div>
+          {step === 1 && (
+            <>
+              <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 4px" }}>Objetivos de aprendizagem</h2>
+              <p style={{ color: t.muted, fontSize: 14, margin: "0 0 16px" }}>Peça sugestões à IA e ajuste como quiser.</p>
+              <SuggestBtn onClick={suggestObjectives} has={objectives.length} />
+              <LineList arr={objectives.length ? objectives : [""]} set={setObjectives} placeholder="Objetivo" />
+            </>
+          )}
+
+          {step === 2 && (
+            <>
+              <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 4px" }}>Tópicos · cada um vira um Bloco</h2>
+              <p style={{ color: t.muted, fontSize: 14, margin: "0 0 16px" }}>Sugira com a IA, edite e arraste para reordenar.</p>
+              <SuggestBtn onClick={suggestTopics} has={topics.length} />
+              <LineList arr={topics.length ? topics : [""]} set={setTopics} placeholder="Tópico" drag />
+            </>
+          )}
+
+          {step === 3 && (
+            <>
+              <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 4px" }}>Gerar blocos</h2>
+              <p style={{ color: t.muted, fontSize: 14, margin: "0 0 16px" }}>A IA gera a versão inicial de cada bloco (na sua chave). Edite no Canva depois.</p>
+              {!blocks
+                ? <Button onClick={generate}>{busy ? "Gerando…" : "Gerar blocos com IA →"}</Button>
+                : (
+                  <div style={{ display: "grid", gap: 10 }}>
+                    {blocks.map((b, i) => (
+                      <div key={b.block_id} style={{ display: "flex", alignItems: "center", gap: 12, border: `1px solid ${t.line}`, borderRadius: 10, padding: "12px 14px" }}>
+                        <span style={{ width: 28, height: 28, borderRadius: 8, background: t.blueSoft, color: t.blueBtn, display: "grid", placeItems: "center", fontWeight: 700, flex: "0 0 28px" }}>{i + 1}</span>
+                        <div style={{ flex: 1 }}><div style={{ fontSize: 15.5, fontWeight: 600 }}>{b.title}</div><div style={{ fontSize: 13, color: t.muted }}>{b.slides} etapas</div></div>
+                        <Button variant="ghost" onClick={() => navigate(`/editor/${b.block_id}`)}>Editar ✎</Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+            </>
+          )}
+
+          {step === 4 && (
+            <div style={{ textAlign: "center", padding: "10px 0" }}>
+              <h2 style={{ fontSize: 20, fontWeight: 700, margin: "0 0 8px" }}>Publicar trilha</h2>
+              <p style={{ color: t.muted, fontSize: 15, margin: "0 0 4px" }}>Ao publicar, a versão-base fica disponível para as turmas.</p>
+              <p style={{ color: t.muted, fontSize: 14, margin: "0 0 20px" }}>{objectives.filter(Boolean).length} objetivos · {topics.filter(Boolean).length} tópicos · {blocks?.length || 0} blocos</p>
+              <Button onClick={publish}>{busy ? "Publicando…" : "Publicar trilha ✓"}</Button>
+            </div>
+          )}
         </Card>
 
         <div style={{ marginTop: 18, display: "flex", justifyContent: "space-between" }}>
-          <Button variant="ghost" onClick={() => navigate("/trilhas")}>← Voltar</Button>
-          {!pathId
-            ? <Button onClick={create}>{busy ? "Criando…" : "Criar trilha"}</Button>
-            : !blocks
-              ? <Button onClick={generate}>{busy ? "Gerando…" : "Gerar blocos com IA →"}</Button>
-              : <Button onClick={() => navigate("/trilhas")}>Concluir</Button>}
+          <Button variant="ghost" onClick={() => (step === 0 ? navigate("/trilhas") : setStep(step - 1))}>← Voltar</Button>
+          {step === 0 && <Button onClick={startPath}>{busy ? "…" : "Continuar"}</Button>}
+          {step === 1 && <Button onClick={saveObjectives}>{busy ? "Salvando…" : "Salvar e continuar"}</Button>}
+          {step === 2 && <Button onClick={saveTopics}>{busy ? "Salvando…" : "Salvar e continuar"}</Button>}
+          {step === 3 && blocks && <Button onClick={() => setStep(4)}>Continuar</Button>}
         </div>
-
-        {blocks && (
-          <Card style={{ padding: "20px 24px", marginTop: 18 }}>
-            <h3 style={{ fontSize: 16, fontWeight: 700, margin: "0 0 12px" }}>Blocos gerados</h3>
-            <div style={{ display: "grid", gap: 10 }}>
-              {blocks.map((b, i) => (
-                <div key={b.block_id} style={{ display: "flex", alignItems: "center", gap: 12, border: `1px solid ${t.line}`, borderRadius: 10, padding: "12px 14px" }}>
-                  <span style={{ width: 28, height: 28, borderRadius: 8, background: t.blueSoft, color: t.blueBtn, display: "grid", placeItems: "center", fontWeight: 700, flex: "0 0 28px" }}>{i + 1}</span>
-                  <div style={{ flex: 1 }}><div style={{ fontSize: 15.5, fontWeight: 600 }}>{b.title}</div><div style={{ fontSize: 13, color: t.muted }}>{b.slides} etapas</div></div>
-                  <Button variant="ghost" onClick={() => navigate(`/editor/${b.block_id}`)}>Editar ✎</Button>
-                </div>
-              ))}
-            </div>
-          </Card>
-        )}
       </div>
     </EducatorShell>
   );

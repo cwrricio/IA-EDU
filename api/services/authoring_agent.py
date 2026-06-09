@@ -97,12 +97,23 @@ class AuthoringAgent:
             markdown=False,
         )
 
+    @staticmethod
+    def _check(res):
+        """AGNO does not raise on provider errors (bad key, etc.) — it returns a run
+        with status=error and the message as text. Surface that as a clean 400."""
+        if "error" in str(getattr(res, "status", "")).lower():
+            raise HTTPException(status_code=400, detail="Não foi possível usar a IA. Verifique sua chave OpenAI no Perfil.")
+
     async def _run_text(self, prompt: str) -> str:
         res = await self._agent().arun(prompt)
+        self._check(res)
         return (res.content or "").strip() if isinstance(res.content, str) else str(res.content)
 
     async def _run_schema(self, prompt: str, schema):
         res = await self._agent(output_schema=schema).arun(prompt)
+        self._check(res)
+        if not isinstance(res.content, schema):
+            raise HTTPException(status_code=502, detail="A IA não retornou um resultado válido. Tente novamente.")
         return res.content  # typed instance
 
     # --- Skills ---

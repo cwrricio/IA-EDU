@@ -25,6 +25,9 @@ export default function TrilhasPage() {
         {paths === null ? <EmptyCard text="Carregando…" />
           : paths.length === 0 ? <EmptyCard text="Você ainda não tem trilhas." />
             : <PathGrid>{paths.map((p) => <PathCard key={p.id} p={p}
+                badge={p.status === "published"
+                  ? <span style={{ fontSize: 12, fontWeight: 600, color: "#1f7a45", background: "#e4f5ea", padding: "3px 10px", borderRadius: 999 }}>Publicada</span>
+                  : <span style={{ fontSize: 12, fontWeight: 600, color: "#b07400", background: "#fff3e0", padding: "3px 10px", borderRadius: 999 }}>Rascunho</span>}
                 sub={<span><b style={{ color: t.text, fontWeight: 600 }}>{p.class_count}</b> turmas</span>} />)}</PathGrid>}
       </div>
     </EducatorShell>

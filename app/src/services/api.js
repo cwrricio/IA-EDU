@@ -407,6 +407,23 @@ const api = {
   getBlockSlides: async (blockId) => (await axios.get(`${API_URL}/blocks/${blockId}`)).data,
   saveBlockSlides: async (blockId, slides) =>
     (await axios.put(`${API_URL}/blocks/${blockId}/slides`, { slides })).data,
+
+  // --- HITL authoring (#7/#22): Source upload + Agent suggestions + Curation Gate ---
+  uploadSource: async (file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return (await axios.post(`${API_URL}/sources`, fd, { timeout: 120000, headers: { "Content-Type": "multipart/form-data" } })).data;
+  },
+  getPathDetail: async (pathId) => (await axios.get(`${API_URL}/paths/${pathId}`)).data,
+  suggestObjectives: async (pathId, context) =>
+    (await axios.post(`${API_URL}/paths/${pathId}/suggest-objectives`, { context }, { timeout: 120000 })).data,
+  saveObjectives: async (pathId, objectives) =>
+    (await axios.put(`${API_URL}/paths/${pathId}/objectives`, { objectives })).data,
+  suggestTopics: async (pathId, context, objectives) =>
+    (await axios.post(`${API_URL}/paths/${pathId}/suggest-topics`, { context, objectives }, { timeout: 120000 })).data,
+  saveTopics: async (pathId, topics) =>
+    (await axios.put(`${API_URL}/paths/${pathId}/topics`, { topics })).data,
+  publishPath: async (pathId) => (await axios.post(`${API_URL}/paths/${pathId}/publish`)).data,
 };
 
 export default api;

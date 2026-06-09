@@ -96,6 +96,24 @@ Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done
 - Remaining: #21 Geração (generate-blocks UI) + Monitorar (needs a class-analytics endpoint),
   #22 Upload/Source.
 
+### Authoring Agent on AGNO + HITL Geração (ADR-0002/0005/0008; #7/#21/#22) — done
+ADR-0002 chose AGNO but it had never been built (code called OpenAI directly). Now realized:
+- **`services/authoring_agent.py`** — the micro/Authoring Agent on **AGNO** (`agno` dep),
+  `AuthoringAgent.for_educator` on the educator's key (ADR-0011). Skills: `analyze_source`,
+  `propose_objectives`, `derive_summary`, `generate_block`, `regenerate_block`. Structured stages
+  use AGNO `output_schema` (Pydantic). **AGNO doesn't raise on provider errors** (returns
+  `status=error` + text) → `_check()` surfaces a clean 400. `educator_agent` dependency.
+- Generation routed through the Agent: authoring generate-blocks, runtime regeneration, and the
+  upload/objectives/syllabus controllers. Deterministic work stays LLM-free (litmus test).
+- **HITL pipeline (Curation Gate):** `POST /sources` (upload→analyze), `suggest-objectives|topics`
+  (Agent proposes) + `PUT objectives|topics` (educator edits/saves), `POST publish` (draft→published),
+  `GET /paths/{id}` (wizard detail). `learning_paths.status` (draft|published).
+- **Front `pages/geracao`** rebuilt as a 5-step wizard (Materiais → Objetivos → Tópicos → Blocos →
+  Publicar): the Agent suggests each stage, the professor edits/validates, then generates + edits in
+  the Canva editor + publishes. Trilhas list shows Rascunho/Publicada.
+- Tests inject the Agent (offline): 59 pass. Real suggestions/generation need a valid OpenAI key
+  (seed key is `sk-test-…` → clean "verifique sua chave no Perfil").
+
 ### #21 Geração (create trilha) + Canva-like editor — migrated & wired (verified)
 - **Backend (TDD, 52 tests):** `POST /api/paths` (create course+path+objectives+summary topics,
   educator-owned); `GET /api/blocks/{id}` + `PUT /api/blocks/{id}/slides` (read/save the Base Version,
