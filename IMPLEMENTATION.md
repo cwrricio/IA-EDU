@@ -31,15 +31,16 @@ volume to re-apply: `docker compose down -v`).
 |---|------|--------|--------|
 | 1 | Dockerize stack (API + web + Postgres + MinIO) | #1 | **done** (web container deferred) |
 | 2 | Postgres schema + seed import from `database.json` | #2 | **done** |
-| 3 | JWT auth (argon2) + role/ownership enforcement | #3, #4 | login **done**; enforcement applied per-controller as they migrate |
+| 3 | JWT auth (argon2) + role/ownership enforcement | #3, #4 | **done**: login + per-controller enforcement; legacy progress/course hardened (#4) |
 | 4 | Educator BYO key + provider-abstracted OpenAI client | #5, #6 | **done** |
 | 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
-| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD** (32 tests): state machine, endpoints, **regeneration on the educator key** (sanfona). #12 image-ON pending #9 |
-| 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | **done via TDD** (83 tests): deterministic affinity, AGNO briefings, clustering run |
-| 8 | Migrate front to the new design system | #17–#22 | **#17, #18 Login, #19 Home, #20 Block Player, #21 full (Perfil/Trilhas/Geração/Canva/Monitorar), #22 Source upload+MinIO+DB** done. #4 Auth hardened |
+| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD**: state machine, endpoints, **regeneration on the educator key** (sanfona). #12 read-side (learners see images) done; image-ON during regen still pending |
+| 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | **done via TDD**: deterministic affinity (feeds regen), AGNO briefings, clustering run |
+| 8 | Migrate front to the new design system | #17–#22 | **done**: #17, #18 Login, #19 Home, #20 Block Player, #21 full (Perfil/Trilhas/Geração/Canva/Monitorar), #22 Source upload+MinIO+DB |
+| 9 | Canva editing + AI images | #8, #9 | **done via TDD** (94 tests): full Base-Version editing (bullets + quiz); image gen on educator key -> MinIO |
 
-Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done**),
-#23 pedagogy review.
+Other issues on the board: #16 prototype (**done**), #23 pedagogy review (open).
+Cleanup owed: delete `pages/_prototype/` + `/ui` showcase now screens are migrated.
 
 ## Done so far
 
