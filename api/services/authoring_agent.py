@@ -11,6 +11,7 @@ agent.arun(prompt)` returns a RunOutput whose `.content` is the typed schema ins
 swapped without touching this logic.
 """
 import json
+import logging
 import re
 
 from fastapi import Depends, HTTPException
@@ -114,10 +115,31 @@ class AuthoringAgent:
 
     @staticmethod
     def _check(res):
-        """AGNO does not raise on provider errors (bad key, etc.) — it returns a run
-        with status=error and the message as text. Surface that as a clean 400."""
-        if "error" in str(getattr(res, "status", "")).lower():
-            raise HTTPException(status_code=400, detail="Não foi possível usar a IA. Verifique sua chave OpenAI no Perfil.")
+        """AGNO does not raise on provider errors — it returns a run with status=error and
+        the message as text. Extract the REAL cause (not always the key), log it, and map it
+        to a precise HTTP error so the educator knows what to fix."""
+        if "error" not in str(getattr(res, "status", "")).lower():
+            return
+        # gather whatever error text AGNO exposes
+        detail = ""
+        for attr in ("error", "error_message"):
+            v = getattr(res, attr, None)
+            if v:
+                detail = str(v); break
+        if not detail and isinstance(getattr(res, "content", None), str):
+            detail = res.content
+        logging.getLogger("authoring_agent").warning("AGNO run error: %s", (detail or "")[:600])
+        low = detail.lower()
+        if any(k in low for k in ("api key", "apikey", "authentication", "invalid_api_key",
+                                  "incorrect api key", "unauthorized", "401")):
+            raise HTTPException(status_code=400, detail="Chave de IA inválida. Atualize sua chave no Perfil.")
+        if any(k in low for k in ("model", "does not exist", "not found", "404")):
+            raise HTTPException(status_code=400,
+                detail=f"Modelo de IA indisponível para sua chave — verifique o modelo no Perfil. ({detail[:160]})")
+        if any(k in low for k in ("rate limit", "429", "quota", "insufficient_quota", "billing")):
+            raise HTTPException(status_code=429,
+                detail="Limite/quota da OpenAI atingido. Verifique seu saldo/limites e tente novamente.")
+        raise HTTPException(status_code=502, detail=f"Falha na IA: {detail[:240] or 'erro desconhecido'}")
 
     async def _run_text(self, prompt: str) -> str:
         res = await self._agent().arun(prompt)

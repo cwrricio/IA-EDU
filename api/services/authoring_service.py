@@ -259,13 +259,24 @@ async def generate_path_blocks(path_id: int, llm, context: str = "", limit: int 
         return {"error": "Path sem tópicos (Summary). Gere a ementa primeiro."}
 
     obj_text = "; ".join(objectives)
-    results = []
-    for i, topic in enumerate(topics):
+
+    # Generate ALL blocks first (no DB writes yet) so a mid-way failure doesn't wipe the
+    # existing blocks and leave the path half-generated.
+    generated = []
+    for topic in topics:
         block_json = await llm.generate_block(topic["title"], obj_text, context)
-        with engine.begin() as conn:
-            if i == 0:
-                conn.execute(text("DELETE FROM blocks WHERE learning_path_id=:p"), {"p": path_id})
+        if not isinstance(block_json, dict) or not block_json.get("conteudo"):
+            from fastapi import HTTPException
+            raise HTTPException(status_code=502, detail=(
+                f"A IA não retornou um bloco válido para o tópico '{topic['title']}'. "
+                "Tente novamente (modelos menores às vezes truncam a resposta)."))
+        generated.append((topic, block_json))
+
+    results = []
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM blocks WHERE learning_path_id=:p"), {"p": path_id})
+        for i, (topic, block_json) in enumerate(generated):
             block_id, n_slides = persist_block(conn, path_id, i, topic["id"], topic["title"], block_json)
-        results.append({"block_id": block_id, "title": topic["title"], "slides": n_slides})
+            results.append({"block_id": block_id, "title": topic["title"], "slides": n_slides})
 
     return {"path_id": path_id, "blocks_created": len(results), "blocks": results}
