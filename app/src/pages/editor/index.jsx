@@ -41,6 +41,24 @@ export default function EditorPage() {
   const setQ = (qi, patch) => update("quiz", { ...cur.quiz, questions: cur.quiz.questions.map((q, j) => (j === qi ? { ...q, ...patch } : q)) });
   const setAlt = (qi, ai, v) => setQ(qi, { alternatives: cur.quiz.questions[qi].alternatives.map((a, j) => (j === ai ? { ...a, body: v } : a)) });
 
+  // image generation (educator key -> MinIO) #9
+  const [imgPrompt, setImgPrompt] = useState("");
+  const [genImg, setGenImg] = useState(false);
+  const generateImage = async () => {
+    if (!imgPrompt.trim()) return setStatus({ kind: "warn", text: "Descreva a imagem." });
+    setGenImg(true);
+    try {
+      const img = await api.generateSlideImage(cur.id, imgPrompt.trim());
+      // attach to current slide locally (no full reload)
+      setSlides(slides.map((s, i) => (i === sel ? { ...s, images: [...(s.images || []), img] } : s)));
+      setImgPrompt("");
+      setStatus({ kind: "ok", text: "Imagem gerada e anexada ✓" });
+      setTimeout(() => setStatus(null), 3000);
+    } catch (e) {
+      setStatus({ kind: "warn", text: e?.response?.data?.detail || "Falha ao gerar imagem (verifique sua chave)." });
+    } finally { setGenImg(false); }
+  };
+
   const publish = async () => {
     setSaving(true);
     try {
@@ -119,6 +137,14 @@ export default function EditorPage() {
             {!isQuiz && Array.isArray(cur.bullets) && cur.bullets.length > 0 && (
               <ul style={{ fontSize: 15, lineHeight: 1.7, color: t.muted, marginTop: 10, paddingLeft: 20 }}>{cur.bullets.map((b, i) => <li key={i}>{typeof b === "string" ? b : b.text || JSON.stringify(b)}</li>)}</ul>
             )}
+            {Array.isArray(cur.images) && cur.images.length > 0 && (
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 16 }}>
+                {cur.images.map((im) => (
+                  <img key={im.id} src={im.url} alt={im.alt_text || ""} title={im.alt_text || ""}
+                    style={{ maxWidth: 180, maxHeight: 140, borderRadius: 8, border: `1px solid ${t.line}`, objectFit: "cover" }} />
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -146,6 +172,13 @@ export default function EditorPage() {
                   </div>
                 ))}
               </div>
+              <label style={{ fontSize: 13, color: t.muted, display: "block", margin: "16px 0 6px" }}>Imagem com IA <span style={{ fontWeight: 400 }}>(sua chave)</span></label>
+              <textarea value={imgPrompt} onChange={(e) => setImgPrompt(e.target.value)} placeholder="Descreva a imagem a gerar…"
+                style={{ width: "100%", boxSizing: "border-box", minHeight: 50, resize: "vertical", border: `1px solid ${t.line}`, borderRadius: 8, padding: "7px 10px", fontSize: 13, background: t.surfaceAlt, color: t.text, fontFamily: "inherit" }} />
+              <button onClick={generateImage} disabled={genImg}
+                style={{ width: "100%", marginTop: 7, border: 0, borderRadius: 8, padding: "9px", background: t.blueBtn, color: "#fff", fontSize: 13.5, fontWeight: 600, cursor: genImg ? "default" : "pointer", opacity: genImg ? 0.6 : 1 }}>
+                {genImg ? "Gerando…" : "Gerar imagem ✦"}
+              </button>
             </>
           )}
           {isQuiz && (

@@ -87,10 +87,12 @@ def get_block_for_learner(enrollment_id, block_id):
             """SELECT id, sort_order, stage_type, title, body, bullets
                FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
 
+        from services.image_service import images_for_slide
         stages = []
         for s in slides:
             stage = {"sort_order": s["sort_order"], "stage_type": s["stage_type"],
-                     "title": s["title"], "body": s["body"], "bullets": s["bullets"], "quiz": None}
+                     "title": s["title"], "body": s["body"], "bullets": s["bullets"],
+                     "images": images_for_slide(conn, s["id"]), "quiz": None}
             quiz = conn.execute(text(
                 "SELECT id, kind FROM quizzes WHERE slide_id = :s"), {"s": s["id"]}).mappings().first()
             if quiz:

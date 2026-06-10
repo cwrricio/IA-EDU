@@ -59,4 +59,9 @@ def scenario():
         conn.execute(text("DELETE FROM courses WHERE created_by=:u"), {"u": ids["educator"]})
         # Orphaned sources (course_id = NULL) created during this test run
         conn.execute(text("DELETE FROM sources WHERE course_id IS NULL"))
+        # Images created by the test educator (images.created_by has no cascade) + their links
+        conn.execute(text("DELETE FROM slide_images WHERE image_id IN (SELECT id FROM images WHERE created_by IN (:a,:b))"),
+                     {"a": ids["learner"], "b": ids["educator"]})
+        conn.execute(text("DELETE FROM images WHERE created_by IN (:a,:b)"),
+                     {"a": ids["learner"], "b": ids["educator"]})
         conn.execute(text("DELETE FROM users WHERE id IN (:a,:b)"), {"a": ids["learner"], "b": ids["educator"]})

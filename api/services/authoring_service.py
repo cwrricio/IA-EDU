@@ -118,9 +118,11 @@ def get_block_slides(block_id: int):
             """SELECT id, sort_order, stage_type, title, body, bullets
                FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
 
+        from services.image_service import images_for_slide
         out = []
         for s in slides:
             slide = dict(s)
+            slide["images"] = images_for_slide(conn, s["id"])
             quiz = conn.execute(text(
                 "SELECT id, kind FROM quizzes WHERE slide_id=:s"), {"s": s["id"]}).mappings().first()
             if quiz:

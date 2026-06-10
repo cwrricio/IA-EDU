@@ -37,6 +37,27 @@ def _require_block_owner(block_id: int, user: dict):
         raise HTTPException(status_code=403, detail="Você não é o dono deste bloco")
 
 
+def _require_slide_owner(slide_id: int, user: dict):
+    owner = fetch_one(
+        """SELECT c.created_by FROM slides sl
+           JOIN blocks bl ON bl.id = sl.block_id
+           JOIN learning_paths lp ON lp.id = bl.learning_path_id
+           JOIN courses c ON c.id = lp.course_id WHERE sl.id = :s""",
+        s=slide_id,
+    )
+    if not owner:
+        raise HTTPException(status_code=404, detail="Slide não encontrado")
+    if owner["created_by"] != user["id"]:
+        raise HTTPException(status_code=403, detail="Você não é o dono deste slide")
+
+
+def get_image_generator():
+    """Dependency: async (prompt, educator_id) -> (bytes, content_type) via the
+    educator's key. Overridden in tests so no real DALL-E call happens."""
+    from services.image_service import generate_image_bytes
+    return generate_image_bytes
+
+
 @router.post("/sources")
 async def upload_source(file: UploadFile = File(...), agent: AuthoringAgent = Depends(educator_agent)):
     """Upload material (Source) → extract text → Agent analyzes → persist to MinIO + DB (#22)."""
@@ -141,6 +162,21 @@ async def save_block(block_id: int, data: dict = Body(...), user: dict = Depends
     """Save edited slide title/body (the Canva-like Base Version editor)."""
     _require_block_owner(block_id, user)
     return authoring_service.save_block_slides(block_id, data.get("slides") or [])
+
+
+@router.post("/slides/{slide_id}/image")
+async def generate_slide_image(slide_id: int, data: dict = Body(...),
+                               user: dict = Depends(require_role("educator")),
+                               generate=Depends(get_image_generator)):
+    """Generate an image on the educator's key (#9/ADR-0011) and attach it to the slide."""
+    _require_slide_owner(slide_id, user)
+    from services import image_service
+    prompt = (data.get("prompt") or "").strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Descreva a imagem (prompt).")
+    raw, content_type = await generate(prompt, user["id"])
+    return image_service.attach_image(slide_id, raw, data.get("alt_text") or prompt,
+                                      educator_id=user["id"], content_type=content_type)
 
 
 @router.get("/paths/{path_id}/blocks")

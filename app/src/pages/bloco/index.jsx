@@ -52,6 +52,14 @@ function ContentSlide({ stage }) {
       {Array.isArray(stage.bullets) && stage.bullets.length > 0 && (
         <ul style={{ fontSize: 17, lineHeight: 1.8, paddingLeft: 22 }}>{stage.bullets.map((bb, i) => <li key={i}>{typeof bb === "string" ? bb : bb.text || JSON.stringify(bb)}</li>)}</ul>
       )}
+      {Array.isArray(stage.images) && stage.images.length > 0 && (
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 18 }}>
+          {stage.images.map((im) => (
+            <img key={im.id} src={im.url} alt={im.alt_text || ""}
+              style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 12, border: `1px solid ${t.line}` }} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
