@@ -40,8 +40,37 @@ function Quiz({ questions, onSubmit, submitting, label }) {
   );
 }
 
+const CW = 1280, CH = 720; // matches the editor canvas design space
+
+// Render a designed slide (slides.layout) exactly as authored, scaled to fit.
+function LayoutSlide({ layout }) {
+  return (
+    <div style={{ width: "100%", aspectRatio: "16 / 9", background: layout.background || "#fff",
+      borderRadius: 12, position: "relative", overflow: "hidden", boxShadow: "0 8px 30px rgba(0,0,0,.12)" }}>
+      {/* scale the 1280x720 design space to 100% via cqw units */}
+      <div style={{ position: "absolute", inset: 0, containerType: "size" }}>
+        {(layout.elements || []).map((el) => {
+          const common = { position: "absolute", left: `${(el.x / CW) * 100}%`, top: `${(el.y / CH) * 100}%`,
+            width: `${(el.w / CW) * 100}%`, height: `${(el.h / CH) * 100}%`, boxSizing: "border-box", overflow: "hidden" };
+          const fs = `${(el.fontSize || 24) / CW * 100}cqw`;
+          const txt = { fontSize: fs, fontFamily: el.fontFamily || "Inter", color: el.color || "#0f172a",
+            fontWeight: el.bold ? 700 : 400, fontStyle: el.italic ? "italic" : "normal", textAlign: el.align || "left",
+            lineHeight: 1.3, whiteSpace: "pre-wrap" };
+          if (el.type === "heading" || el.type === "text") return <div key={el.id} style={{ ...common, ...txt }}>{el.text}</div>;
+          if (el.type === "list") return <ul key={el.id} style={{ ...common, ...txt, paddingLeft: "2.5%", margin: 0, lineHeight: 1.6 }}>{(el.items || []).map((it, i) => <li key={i}>{it}</li>)}</ul>;
+          if (el.type === "image") return el.url ? <img key={el.id} src={el.url} alt="" style={{ ...common, objectFit: el.fit || "cover" }} /> : null;
+          return null; // quiz elements render via the dedicated quiz phase
+        })}
+      </div>
+    </div>
+  );
+}
+
 function ContentSlide({ stage }) {
   const { t } = useTheme();
+  if (stage.layout && Array.isArray(stage.layout.elements) && stage.layout.elements.length) {
+    return <LayoutSlide layout={stage.layout} />;
+  }
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 14, color: t.muted, fontSize: 14, fontWeight: 600 }}>

@@ -427,6 +427,12 @@ const api = {
     (await axios.put(`${API_URL}/blocks/${blockId}/slides`, { slides })).data,
   generateSlideImage: async (slideId, prompt) =>
     (await axios.post(`${API_URL}/slides/${slideId}/image`, { prompt }, { timeout: 120000 })).data,
+  uploadSlideImage: async (slideId, file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return (await axios.post(`${API_URL}/slides/${slideId}/image/upload`, fd,
+      { timeout: 60000, headers: { "Content-Type": "multipart/form-data" } })).data;
+  },
 
   // --- HITL authoring (#7/#22): Source upload + Agent suggestions + Curation Gate ---
   uploadSource: async (file) => {
