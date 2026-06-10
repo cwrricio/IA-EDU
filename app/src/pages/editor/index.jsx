@@ -79,12 +79,17 @@ export default function EditorPage() {
   const element = elements.find((e) => e.id === selEl) || null;
   const flash = (kind, text) => { setStatus({ kind, text }); if (kind === "ok") setTimeout(() => setStatus(null), 2500); };
 
+  // --- undo history (Ctrl+Z) — snapshot the slides BEFORE each discrete mutation (#15) ---
+  const history = useRef([]);
+  const snapshot = () => { history.current.push(JSON.stringify(slides)); if (history.current.length > 60) history.current.shift(); };
+  const undo = () => { const prev = history.current.pop(); if (prev != null) { setSlides(JSON.parse(prev)); setSelEl(null); setDirty(true); } };
+
   // --- mutate current slide's layout ---
   const setLayout = (next) => { setSlides(slides.map((s, i) => (i === sel ? { ...s, layout: next } : s))); setDirty(true); };
-  const setBg = (color) => setLayout({ ...layout, background: color });
+  const setBg = (color) => { snapshot(); setLayout({ ...layout, background: color }); };
   const patchEl = (id, patch) => setLayout({ ...layout, elements: elements.map((e) => (e.id === id ? { ...e, ...patch } : e)) });
-  const updEl = (patch) => element && patchEl(element.id, patch);
-  const removeEl = (id) => { setLayout({ ...layout, elements: elements.filter((e) => e.id !== id) }); setSelEl(null); };
+  const updEl = (patch) => { if (element) { snapshot(); patchEl(element.id, patch); } };
+  const removeEl = (id) => { snapshot(); setLayout({ ...layout, elements: elements.filter((e) => e.id !== id) }); setSelEl(null); };
   // Confirm deletion of a quiz element via an in-app modal (#10), not a browser popup.
   const [confirmDel, setConfirmDel] = useState(null);
   const requestRemove = (id) => {
@@ -92,7 +97,19 @@ export default function EditorPage() {
     if (el?.type === "quiz") setConfirmDel(id);
     else removeEl(id);
   };
-  const addEl = (el) => { const e = { id: uid(), ...el }; setLayout({ ...layout, elements: [...elements, e] }); setSelEl(e.id); };
+  const addEl = (el) => { snapshot(); const e = { id: uid(), ...el }; setLayout({ ...layout, elements: [...elements, e] }); setSelEl(e.id); };
+
+  // keyboard shortcuts (#15): Del removes the selected element, Ctrl/Cmd+Z undoes.
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = (e.target.tagName || "").toLowerCase();
+      const typing = tag === "input" || tag === "textarea" || e.target.isContentEditable;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+      if (!typing && (e.key === "Delete" || e.key === "Backspace") && selEl) { e.preventDefault(); requestRemove(selEl); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selEl, slides, sel]); // eslint-disable-line
 
   const addHeading = () => addEl({ type: "heading", x: 120, y: 90, w: 1000, h: 110, text: "Novo título", fontSize: 52, fontFamily: "Inter", color: "#0f172a", bold: true, italic: false, align: "left" });
   const addSubtitle = () => addEl({ type: "text", x: 120, y: 210, w: 900, h: 70, text: "Subtítulo", fontSize: 32, fontFamily: "Inter", color: "#475569", bold: false, italic: false, align: "left" });
@@ -102,6 +119,7 @@ export default function EditorPage() {
   // --- drag / resize on canvas (screen delta -> canvas units via zoom) ---
   const startDrag = (e, id, mode) => {
     e.stopPropagation();
+    snapshot();   // one undo step per drag/resize gesture
     setSelEl(id);
     const el = elements.find((x) => x.id === id);
     drag.current = { id, mode, sx: e.clientX, sy: e.clientY, ox: el.x, oy: el.y, ow: el.w, oh: el.h };
@@ -143,6 +161,7 @@ export default function EditorPage() {
 
   // --- quiz editing (quiz slides) ---
   const setQ = (qi, patch) => {
+    snapshot();
     setSlides(slides.map((s, i) => (i === sel
       ? { ...s, quiz: { ...s.quiz, questions: s.quiz.questions.map((q, j) => (j === qi ? { ...q, ...patch } : q)) } } : s)));
     setDirty(true);
@@ -316,7 +335,7 @@ function Toolbar({ t, element, updEl, addHeading, addSubtitle, addText, addList,
         </div>
       )}
       {element && (
-        <div style={grp}>{tb(false, () => removeEl(element.id), "🗑 Excluir", { color: "#ef4444", padding: "0 10px", minWidth: 0, fontSize: 12 })}</div>
+        <div style={grp}>{tb(false, () => removeEl(element.id), "🗑 Excluir (Del)", { color: "#ef4444", padding: "0 10px", minWidth: 0, fontSize: 12 })}</div>
       )}
 
       <div style={{ ...grp, borderRight: "none", marginLeft: "auto" }}>
