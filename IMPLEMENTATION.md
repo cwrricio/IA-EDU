@@ -11,19 +11,21 @@ is `CONTEXT.md` + `docs/adr/0007–0013`; this file tracks *implementation progr
 ## How to resume / run
 
 ```bash
-# Postgres + MinIO + API (validated working):
-docker compose up -d postgres minio minio-init api
+# Postgres + MinIO + API + Adminer (validated working):
+docker compose up -d postgres minio minio-init api adminer
 curl http://localhost:8000/health        # → {"status":"ok","db":true}
 
 # Front (dev, fast iteration):
-cd app && npm run dev                     # http://localhost:5173  (prototype at /prototype)
-# OR the web container (stop the local dev first — both want :5173):
-# docker compose up -d --build web
+cd app && npm run dev -- --host --port 5173   # http://localhost:5173 (CORS allows only :5173)
 ```
 
-Ports: Postgres host **5433**→5432 (avoids a local Postgres on 5432); MinIO 9000/9001;
-API 8000; web 5173. Postgres applies `mentoria.sql` on first boot (drop the `pgdata`
-volume to re-apply: `docker compose down -v`).
+Ports: Postgres host **5433**→5432 (avoids a local Postgres on 5432); MinIO 9000 (S3) /
+9001 (console); **Adminer 8080** (DB browser); API 8000; web 5173. Postgres applies
+`mentoria.sql` on first boot (drop the `pgdata` volume to re-apply: `docker compose down -v`).
+
+**Inspect the data:** Adminer at http://localhost:8080 (PostgreSQL · server `postgres` ·
+mentoria/mentoria/mentoria), MinIO console at http://localhost:9001 (mentoria/mentoria123).
+Full guide: `docs/DATA-ACCESS.md`.
 
 ## Task roadmap (dependency order)
 
@@ -37,7 +39,8 @@ volume to re-apply: `docker compose down -v`).
 | 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD**: state machine, endpoints, **regeneration on the educator key** (sanfona); #12 image policy ON/OFF on regeneration (educator key -> MinIO) |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | **done via TDD**: deterministic affinity (feeds regen), AGNO briefings, clustering run |
 | 8 | Migrate front to the new design system | #17–#22 | **done**: #17, #18 Login, #19 Home, #20 Block Player, #21 full (Perfil/Trilhas/Geração/Canva/Monitorar), #22 Source upload+MinIO+DB |
-| 9 | Canva editing + AI images | #8, #9 | **done via TDD** (94 tests): full Base-Version editing (bullets + quiz); image gen on educator key -> MinIO |
+| 9 | Canva editing + AI images | #8, #9 | **done via TDD**: rich freeform canvas (heading/subtitle/text/list/image/quiz, drag+resize, rich text, zoom, drag-drop upload) saved as `slides.layout` and rendered in the player; image gen + upload on educator key -> MinIO |
+| 11 | DB inspection tooling | — | Adminer (web DB browser) on :8080; `docs/DATA-ACCESS.md` (Postgres/MinIO/Adminer access) |
 
 | 10 | Pedagogy review of generated content | #23 | **done**: prompts encode narrative arc + question-quality criteria; `docs/PEDAGOGY.md` guidelines |
 
