@@ -147,7 +147,8 @@ CREATE TABLE slides (
     title        TEXT,
     body         TEXT,                              -- prose for problematizacao/conteudo/recap/summary
     bullets      JSONB,                             -- optional bullet/objective lists
-    style        JSONB,                             -- lightweight visual style/layout (Canva-like)
+    style        JSONB,                             -- lightweight visual style (legacy)
+    layout       JSONB,                             -- Canva-like canvas: positioned/styled elements
     UNIQUE (block_id, sort_order)
 );
 

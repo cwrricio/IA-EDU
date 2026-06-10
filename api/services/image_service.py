@@ -26,15 +26,16 @@ def attach_image(slide_id: int, raw: bytes, alt_text: str, educator_id: int,
     return {"image_id": image_id, "storage_ref": key, "url": storage_service.presigned_url(key)}
 
 
-def store_image(raw: bytes, alt_text: str, educator_id: int, content_type: str = "image/png") -> dict:
-    """Upload image bytes + insert an images row, WITHOUT linking to a slide (used by
-    regeneration, whose content lives in an Attempt snapshot, not the slides table)."""
+def store_image(raw: bytes, alt_text: str, educator_id: int, content_type: str = "image/png",
+                ai_generated: bool = True) -> dict:
+    """Upload image bytes + insert an images row, WITHOUT linking to a slide. Used by
+    regeneration (snapshot images) and by editor uploads (ai_generated=False)."""
     key = storage_service.upload_image(raw, content_type)
     with engine.begin() as c:
         image_id = c.execute(text(
             "INSERT INTO images (storage_ref, alt_text, ai_generated, created_by) "
-            "VALUES (:r,:a,true,:u) RETURNING id"),
-            {"r": key, "a": alt_text, "u": educator_id}).scalar()
+            "VALUES (:r,:a,:g,:u) RETURNING id"),
+            {"r": key, "a": alt_text, "g": ai_generated, "u": educator_id}).scalar()
     return {"image_id": image_id, "storage_ref": key, "url": storage_service.presigned_url(key)}
 
 

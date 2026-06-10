@@ -179,6 +179,20 @@ async def generate_slide_image(slide_id: int, data: dict = Body(...),
                                       educator_id=user["id"], content_type=content_type)
 
 
+@router.post("/slides/{slide_id}/image/upload")
+async def upload_slide_image(slide_id: int, file: UploadFile = File(...),
+                             user: dict = Depends(require_role("educator"))):
+    """Upload an image (drag-and-drop in the editor) -> MinIO; not AI-generated."""
+    _require_slide_owner(slide_id, user)
+    from services import image_service
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Arquivo vazio.")
+    return image_service.store_image(raw, file.filename or "upload", educator_id=user["id"],
+                                     content_type=file.content_type or "image/png",
+                                     ai_generated=False)
+
+
 @router.get("/paths/{path_id}/blocks")
 async def get_blocks(path_id: int, user: dict = Depends(get_current_user)):
     blocks = fetch_all(

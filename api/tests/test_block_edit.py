@@ -112,3 +112,30 @@ def test_put_quiz_edit_rejects_non_owner(scenario):
     r = client.put(f"/api/blocks/{scenario['block']}/slides",
                    json={"slides": [{"id": 1, "title": "x"}]}, headers=_auth(intruder))
     assert r.status_code == 403
+
+
+# --- Canva layout (rich positioned/styled elements) ---
+
+def test_put_and_get_slide_layout(scenario):
+    got = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    slide_id = got["slides"][0]["id"]
+    layout = {
+        "version": 1, "background": "#0b1220",
+        "elements": [
+            {"id": "e1", "type": "heading", "x": 80, "y": 60, "w": 1120, "h": 120,
+             "text": "Meu título", "fontSize": 54, "fontFamily": "Inter",
+             "color": "#ffffff", "bold": True, "italic": False, "align": "left"},
+            {"id": "e2", "type": "list", "x": 80, "y": 220, "w": 700, "h": 240,
+             "items": ["um", "dois"], "fontSize": 26, "color": "#cbd5e1"},
+        ],
+    }
+    r = client.put(f"/api/blocks/{scenario['block']}/slides",
+                   json={"slides": [{"id": slide_id, "layout": layout}]},
+                   headers=_auth(_ed(scenario)))
+    assert r.status_code == 200
+    re_got = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    saved = next(s for s in re_got["slides"] if s["id"] == slide_id)
+    assert saved["layout"]["background"] == "#0b1220"
+    assert saved["layout"]["elements"][0]["text"] == "Meu título"
+    assert saved["layout"]["elements"][0]["bold"] is True
+    assert saved["layout"]["elements"][1]["items"] == ["um", "dois"]

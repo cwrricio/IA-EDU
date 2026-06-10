@@ -115,7 +115,7 @@ def get_block_slides(block_id: int):
         if not block:
             return None
         slides = conn.execute(text(
-            """SELECT id, sort_order, stage_type, title, body, bullets
+            """SELECT id, sort_order, stage_type, title, body, bullets, layout
                FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
 
         from services.image_service import images_for_slide
@@ -155,16 +155,23 @@ def save_block_slides(block_id: int, slides):
         for s in slides or []:
             if "id" not in s:
                 continue
-            fields = {"t": s.get("title"), "b": s.get("body"), "id": s["id"], "blk": block_id}
+            # Only update fields actually present in the payload (a layout-only PUT must
+            # not wipe title/body, etc.).
+            sets, params = [], {"id": s["id"], "blk": block_id}
+            if "title" in s:
+                sets.append("title=:t"); params["t"] = s.get("title")
+            if "body" in s:
+                sets.append("body=:b"); params["b"] = s.get("body")
             if "bullets" in s:
-                fields["bul"] = _json.dumps(s["bullets"]) if s["bullets"] is not None else None
+                sets.append("bullets=CAST(:bul AS JSONB)")
+                params["bul"] = _json.dumps(s["bullets"]) if s["bullets"] is not None else None
+            if "layout" in s:
+                sets.append("layout=CAST(:lay AS JSONB)")
+                params["lay"] = _json.dumps(s["layout"]) if s["layout"] is not None else None
+            if sets:
                 r = conn.execute(text(
-                    "UPDATE slides SET title=:t, body=:b, bullets=CAST(:bul AS JSONB) "
-                    "WHERE id=:id AND block_id=:blk"), fields)
-            else:
-                r = conn.execute(text(
-                    "UPDATE slides SET title=:t, body=:b WHERE id=:id AND block_id=:blk"), fields)
-            updated_slides += r.rowcount
+                    f"UPDATE slides SET {', '.join(sets)} WHERE id=:id AND block_id=:blk"), params)
+                updated_slides += r.rowcount
 
             quiz = s.get("quiz")
             if quiz and quiz.get("questions"):

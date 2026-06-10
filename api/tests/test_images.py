@@ -91,6 +91,31 @@ def test_generate_slide_image_requires_educator(scenario):
     assert r.status_code == 403
 
 
+# --- image upload (drag-and-drop in the editor) ---
+
+def test_upload_slide_image_endpoint(scenario):
+    slide_id = _content_slide_id(scenario)
+    r = client.post(f"/api/slides/{slide_id}/image/upload",
+                    files={"file": ("foto.png", b"\x89PNG raw bytes", "image/png")},
+                    headers=_auth(_ed(scenario)))
+    assert r.status_code == 200
+    body = r.json()
+    assert "image_id" in body and body["url"]
+    with engine.connect() as c:
+        row = c.execute(text("SELECT ai_generated, created_by FROM images WHERE id=:i"),
+                        {"i": body["image_id"]}).mappings().first()
+    assert row["ai_generated"] is False  # uploaded, not AI-generated
+    assert row["created_by"] == scenario["educator"]
+
+
+def test_upload_slide_image_requires_owner(scenario):
+    slide_id = _content_slide_id(scenario)
+    intruder = create_access_token({"id": 999999, "role": "educator", "email": "x@x"})
+    r = client.post(f"/api/slides/{slide_id}/image/upload",
+                    files={"file": ("f.png", b"x", "image/png")}, headers=_auth(intruder))
+    assert r.status_code == 403
+
+
 # --- images surface in the educator block view ---
 
 def test_block_slides_include_images(scenario):
