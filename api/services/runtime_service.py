@@ -196,6 +196,38 @@ def get_block_for_learner(enrollment_id, block_id):
     }
 
 
+def _base_artifact(conn, block_id):
+    """Reconstruct the Base Version block as a snapshot-shaped dict — the sanfona seed for
+    the FIRST regeneration (mirrors persist_block's stage layout). Content only; the agent
+    regenerates the evaluative itself."""
+    slides = conn.execute(text(
+        "SELECT stage_type, title, body, bullets FROM slides WHERE block_id=:b ORDER BY sort_order"),
+        {"b": block_id}).mappings().all()
+    art = {"problematizacao": {}, "objetivos": {}, "conteudo": [],
+           "block_recap": {}, "block_summary": {}}
+    for s in slides:
+        st = s["stage_type"]
+        if st == "problematizacao":
+            art["problematizacao"] = {"titulo": s["title"], "conteudo": s["body"]}
+        elif st == "objetivos":
+            art["objetivos"] = {"titulo": s["title"], "objetivos": s["bullets"] or []}
+        elif st == "conteudo":
+            art["conteudo"].append({"titulo": s["title"], "paragrafo": s["body"], "topicos": s["bullets"]})
+        elif st == "block_recap":
+            art["block_recap"] = {"titulo": s["title"], "conteudo": s["body"]}
+        elif st == "block_summary":
+            art["block_summary"] = {"titulo": s["title"], "conteudo": s["body"]}
+    return art
+
+
+def prior_artifact(enrollment_id, block_id):
+    """The content the Learner just failed on — the sanfona seed for the next Regeneration:
+    the latest snapshot if one exists, else the reconstructed Base Version (ADR-0007)."""
+    with engine.connect() as conn:
+        snap = _latest_snapshot(conn, enrollment_id, block_id)
+        return snap if snap is not None else _base_artifact(conn, block_id)
+
+
 def tried_approaches(enrollment_id, block_id):
     """The approach descriptions already attempted on this (Learner, Block) — the
     sanfona seed so regeneration diversifies instead of repeating a failed one."""

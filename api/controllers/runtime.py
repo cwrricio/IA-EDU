@@ -48,11 +48,16 @@ def get_regenerator():
         learner = fetch_one("SELECT learner_id FROM enrollments WHERE id = :e", e=enrollment_id)
         affinity = macro_service.get_affinity(learner["learner_id"]) if learner else None
         preferred = (affinity or {}).get("preferred", [])
+        # Sanfona seed (#6): expand the content the learner just failed on, never rebuild blank.
+        prior = runtime_service.prior_artifact(enrollment_id, block_id)
         agent = AuthoringAgent.for_educator(educator_id)
-        produced = await agent.regenerate_block(block["title"], "", tried, preferred=preferred)
+        produced = await agent.regenerate_block(block["title"], "", tried, preferred=preferred, prior=prior)
         # Image policy (#12): ON -> generate on the educator key; OFF -> reuse base refs.
         produced["block"] = await image_service.apply_regen_image_policy(
             produced.get("block") or {}, block_id, educator_id)
+        if not (produced.get("block") or {}).get("conteudo"):
+            raise HTTPException(status_code=502,
+                detail="A IA não retornou conteúdo válido para a nova versão. Tente novamente.")
         return produced
 
     return _regen

@@ -155,3 +155,44 @@ def test_get_block_reflects_run_state_after_diagnostic(scenario):
 def test_get_block_unknown_returns_none(scenario):
     from services.runtime_service import get_block_for_learner
     assert get_block_for_learner(scenario["enrollment"], 999999999) is None
+
+
+# --- #6 sanfona: regeneration seeds from the prior artifact and never drops laminas ---
+
+def _add_content_slide(block_id, title, body, order):
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO slides (block_id, sort_order, stage_type, title, body) "
+            "VALUES (:b,:o,'conteudo',:t,:body)"),
+            {"b": block_id, "o": order, "t": title, "body": body})
+
+
+def test_prior_artifact_reconstructs_base_version(scenario):
+    from services.runtime_service import prior_artifact
+    _add_content_slide(scenario["block"], "Página A", "corpo A", 5)
+    _add_content_slide(scenario["block"], "Página B", "corpo B", 6)
+    art = prior_artifact(scenario["enrollment"], scenario["block"])
+    titles = [p["titulo"] for p in art["conteudo"]]
+    assert titles == ["Página A", "Página B"]
+
+
+def test_prior_artifact_returns_latest_snapshot(scenario):
+    from services.runtime_service import prior_artifact
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])
+    submit_evaluative(scenario["enrollment"], scenario["block"], [1] * 10)
+    regenerate(scenario["enrollment"], scenario["block"],
+               lambda tried: {"approach": "x", "block": {"conteudo": [{"titulo": "SNAP"}]}})
+    art = prior_artifact(scenario["enrollment"], scenario["block"])
+    assert art["conteudo"][0]["titulo"] == "SNAP"
+
+
+def test_enforce_sanfona_never_drops_prior_laminas():
+    """The accordion invariant: a regenerated block with fewer pages keeps the prior ones."""
+    from services.authoring_agent import AuthoringAgent
+    prior = {"problematizacao": {"titulo": "FIXA"},
+             "conteudo": [{"titulo": "P1"}, {"titulo": "P2"}, {"titulo": "P3"}]}
+    regenerated = {"conteudo": [{"titulo": "NOVA"}], "problematizacao": {"titulo": "TENTOU MUDAR"}}
+    out = AuthoringAgent._enforce_sanfona(regenerated, prior)
+    titles = [p["titulo"] for p in out["conteudo"]]
+    assert titles == ["P1", "P2", "P3", "NOVA"]      # nothing removed, new appended
+    assert out["problematizacao"]["titulo"] == "FIXA"  # problematização is fixed

@@ -235,28 +235,97 @@ class AuthoringAgent:
         """
         return _extract_json(await self._run_text(prompt))
 
-    async def regenerate_block(self, topic_title: str, objectives, tried, preferred=None) -> dict:
-        """Re-work a Block for a Learner who failed (ADR-0007): pick a not-yet-tried
-        Approach (sanfona/diversify) and generate a fresh Block. `preferred` is the
-        learner's macro-derived Approach Affinity (#13) — when one of those hasn't been
-        tried yet, prefer it. Returns {approach, block}."""
+    def _pick_approach(self, tried, preferred):
+        """Pick a not-yet-failed Approach — affinity-first (#13), else next unused, else cycle."""
         tried = tried or []
-        preferred = preferred or []
-        # Affinity-first: a preferred approach the learner hasn't failed on yet
-        affinity_picks = [a for a in preferred if a in self.REGEN_APPROACHES and a not in tried]
+        affinity_picks = [a for a in (preferred or []) if a in self.REGEN_APPROACHES and a not in tried]
         remaining = [a for a in self.REGEN_APPROACHES if a not in tried]
         if affinity_picks:
-            approach = affinity_picks[0]
-        elif remaining:
-            approach = remaining[0]
+            return affinity_picks[0]
+        if remaining:
+            return remaining[0]
+        return self.REGEN_APPROACHES[len(tried) % len(self.REGEN_APPROACHES)]
+
+    async def regenerate_block(self, topic_title: str, objectives, tried, preferred=None, prior=None) -> dict:
+        """Re-work a Block for a Learner who failed (ADR-0007) in the **sanfona** model:
+        seed from the prior artifact (`prior` — the Base Version or last snapshot) and
+        EXPAND it, adding new explanatory laminas with a not-yet-failed Approach while
+        preserving every existing one. `preferred` is the learner's Approach Affinity (#13).
+        Returns {approach, block}. Falls back to from-scratch only when no `prior` is given."""
+        tried = tried or []
+        approach = self._pick_approach(tried, preferred)
+        if prior:
+            block = await self._regenerate_sanfona(topic_title, objectives, approach, tried, prior)
+            block = self._enforce_sanfona(block, prior)
         else:
-            approach = self.REGEN_APPROACHES[len(tried) % len(self.REGEN_APPROACHES)]
-        context = (
-            f"Reformule usando a abordagem pedagógica: '{approach}'. NÃO repita estas abordagens já "
-            f"tentadas e que falharam: {tried}. Mantenha o objetivo, mude enquadramento e exemplos."
-        )
-        block = await self.generate_block(topic_title, objectives, context)
+            context = (
+                f"Reformule usando a abordagem pedagógica: '{approach}'. NÃO repita estas abordagens já "
+                f"tentadas e que falharam: {tried}. Mantenha o objetivo, mude enquadramento e exemplos."
+            )
+            block = await self.generate_block(topic_title, objectives, context)
         return {"approach": approach, "block": block}
+
+    async def _regenerate_sanfona(self, topic_title, objectives, approach, tried, prior) -> dict:
+        """Expand the prior artifact: keep all existing content laminas, ADD new ones via a
+        different Approach, and produce a fresh Evaluative (CONTEXT.md Regeneração/Sanfona)."""
+        prior_json = json.dumps({
+            "problematizacao": prior.get("problematizacao"),
+            "conteudo": prior.get("conteudo"),
+            "block_recap": prior.get("block_recap"),
+            "block_summary": prior.get("block_summary"),
+        }, ensure_ascii=False)[:9000]
+        prompt = f"""
+        O aluno NÃO passou no quiz avaliativo do bloco sobre "{topic_title}".
+        Objetivos: {objectives}
+        Abaixo está o CONTEÚDO ATUAL do bloco (JSON). Reformule no MODO SANFONA.
+
+        REGRAS SANFONA (obrigatórias):
+        - NUNCA remova lâminas existentes — mantenha TODAS as páginas de "conteudo" atuais.
+        - ADICIONE novas páginas de "conteudo" usando a abordagem '{approach}', explicando os
+          mesmos objetivos de outra forma (novos exemplos/enquadramentos).
+        - NÃO repita estas abordagens já tentadas e que falharam: {tried}.
+        - O resultado DEVE ter MAIS páginas de "conteudo" que o original (as antigas + as novas).
+        - NÃO altere a "problematizacao" (ela é fixa).
+        - Gere um "avaliativo" NOVO com EXATAMENTE 10 questões (conjunto diferente) medindo os
+          mesmos objetivos em nível de aplicação.
+        - Atualize "block_recap" e "block_summary" para refletir o conteúdo expandido.
+
+        CONTEÚDO ATUAL:
+        {prior_json}
+
+        Responda APENAS com JSON puro nesta estrutura (sem markdown):
+        {{
+          "problematizacao": {{"titulo":"...","conteudo":"..."}},
+          "objetivos": {{"titulo":"Objetivos","objetivos":["..."]}},
+          "conteudo": [{{"titulo":"...","paragrafo":"..."}}],
+          "block_recap": {{"titulo":"...","conteudo":"..."}},
+          "avaliativo": {{"titulo":"Quiz avaliativo","perguntas":[
+              {{"pergunta":"...","alternativas":["a","b","c","d"],"resposta":0}}]}},
+          "block_summary": {{"titulo":"...","conteudo":"..."}}
+        }}
+        Qualidade das questões: exatamente UMA correta; 4 alternativas; distratores plausíveis;
+        VARIE a posição da correta; PROIBIDO 'todas/nenhuma das anteriores'.
+        """
+        return _extract_json(await self._run_text(prompt))
+
+    @staticmethod
+    def _enforce_sanfona(block, prior):
+        """Hard guarantee of the accordion invariant regardless of model behavior: never drop
+        laminas, and keep the fixed problematização. If the model returned fewer (or no) pages
+        than the prior, prepend the prior pages so nothing the learner saw is removed."""
+        if not isinstance(block, dict):
+            block = {}
+        prior_pages = prior.get("conteudo") or []
+        new_pages = block.get("conteudo") or []
+        if len(new_pages) < len(prior_pages):
+            block["conteudo"] = prior_pages + new_pages
+        if prior.get("problematizacao"):
+            block["problematizacao"] = prior["problematizacao"]
+        # carry over stages the model may have omitted so the snapshot stays self-contained
+        for k in ("objetivos", "diagnostico", "block_recap", "block_summary"):
+            if not block.get(k) and prior.get(k):
+                block[k] = prior[k]
+        return block
 
 
 def educator_agent(user: dict = Depends(require_role("educator"))) -> "AuthoringAgent":
