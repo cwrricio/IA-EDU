@@ -199,7 +199,7 @@ CREATE TABLE alternatives (
 -- A Class offers ONE Learning Path to a cohort for a term. Copy forks the Path.
 CREATE TABLE classes (
     id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    learning_path_id BIGINT       NOT NULL REFERENCES learning_paths(id),
+    learning_path_id BIGINT       NOT NULL REFERENCES learning_paths(id) ON DELETE CASCADE,
     title            TEXT         NOT NULL,         -- e.g. "Redes 2026/1"
     term             TEXT,
     status           class_status NOT NULL DEFAULT 'active',

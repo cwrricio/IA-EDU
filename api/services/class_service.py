@@ -59,11 +59,13 @@ def join_by_code(learner_id: int, code: str) -> dict:
         return {"error": "Informe um código."}
     with engine.begin() as c:
         cls = c.execute(text(
-            """SELECT cl.id AS class_id, cl.learning_path_id AS path_id, lp.title
+            """SELECT cl.id AS class_id, cl.learning_path_id AS path_id, lp.title, lp.status
                FROM classes cl JOIN learning_paths lp ON lp.id = cl.learning_path_id
                WHERE cl.access_code=:c"""), {"c": code}).mappings().first()
         if not cls:
             return {"error": "Código inválido. Verifique com seu professor."}
+        if cls["status"] == "archived":
+            return {"error": "Esta trilha foi arquivada e não aceita novas entradas."}
         enr = c.execute(text(
             "SELECT id FROM enrollments WHERE class_id=:c AND learner_id=:u"),
             {"c": cls["class_id"], "u": learner_id}).scalar()

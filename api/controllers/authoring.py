@@ -146,9 +146,16 @@ async def path_share(path_id: int, user: dict = Depends(require_role("educator")
     return info
 
 
+@router.put("/paths/{path_id}/status")
+async def set_path_status(path_id: int, data: dict = Body(...), user: dict = Depends(require_role("educator"))):
+    """Archive ('archived') or restore ('published') a Path (#10). Owner-only."""
+    _require_path_owner(path_id, user)
+    return authoring_service.set_path_status(path_id, (data.get("status") or "").strip())
+
+
 @router.delete("/paths/{path_id}")
 async def discard_path(path_id: int, user: dict = Depends(require_role("educator"))):
-    """Discard a draft Path (deletes it and its course). Owner-only."""
+    """Delete a Path (draft or published) and its course (cascades). Owner-only (#10)."""
     _require_path_owner(path_id, user)
     return authoring_service.discard_path(path_id)
 

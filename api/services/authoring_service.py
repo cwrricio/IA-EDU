@@ -90,6 +90,17 @@ def publish_path(path_id: int):
     return {"status": "published"}
 
 
+def set_path_status(path_id: int, status: str):
+    """Lifecycle transition for a published Path (#10): 'archived' hides it from learners;
+    'published' restores it. Validated against the allowed set."""
+    if status not in ("published", "archived"):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="Status inválido.")
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE learning_paths SET status=:s WHERE id=:p"), {"s": status, "p": path_id})
+    return {"status": status}
+
+
 def discard_path(path_id: int):
     """Delete a Path and its owning Course (cascades blocks/slides/objectives/topics).
     Used to discard an in-progress draft. Ownership is enforced by the controller."""

@@ -468,6 +468,8 @@ const api = {
   saveTopics: async (pathId, topics) =>
     (await axios.put(`${API_URL}/paths/${pathId}/topics`, { topics })).data,
   publishPath: async (pathId) => (await axios.post(`${API_URL}/paths/${pathId}/publish`)).data,
+  setPathStatus: async (pathId, status) =>
+    (await axios.put(`${API_URL}/paths/${pathId}/status`, { status })).data,
 };
 
 export default api;

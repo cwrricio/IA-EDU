@@ -1,15 +1,30 @@
-// Gerenciar Trilhas (#21) — drafts (resume the wizard) vs published (open tracking).
-// Surfaces a "resume in-progress generation?" prompt when drafts exist.
+// Gerenciar Trilhas (#21) — drafts (resume the wizard) vs published (open tracking) vs
+// archived. Destructive actions use an in-app ConfirmModal (#10), never window.confirm.
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import EducatorShell from "../../components/EducatorShell";
+import ConfirmModal from "../../components/ConfirmModal";
 import { PathCard, PathGrid, EmptyCard } from "../../components/PathCards";
 import { useTheme, Card, Button } from "../../ui";
 
-const Badge = ({ kind }) => kind === "published"
-  ? <span style={{ fontSize: 12, fontWeight: 600, color: "#1f7a45", background: "#e4f5ea", padding: "3px 10px", borderRadius: 999 }}>Publicada</span>
-  : <span style={{ fontSize: 12, fontWeight: 600, color: "#b07400", background: "#fff3e0", padding: "3px 10px", borderRadius: 999 }}>Rascunho</span>;
+const Badge = ({ kind }) => {
+  const map = {
+    published: { c: "#1f7a45", bg: "#e4f5ea", label: "Publicada" },
+    draft: { c: "#b07400", bg: "#fff3e0", label: "Rascunho" },
+    archived: { c: "#64748b", bg: "#eef2f7", label: "Arquivada" },
+  };
+  const s = map[kind] || map.draft;
+  return <span style={{ fontSize: 12, fontWeight: 600, color: s.c, background: s.bg, padding: "3px 10px", borderRadius: 999 }}>{s.label}</span>;
+};
+
+// Small inline action link used under a card.
+const ActionLink = ({ onClick, color, children, disabled }) => (
+  <button onClick={(e) => { e.stopPropagation(); onClick(); }} disabled={disabled}
+    style={{ border: 0, background: "transparent", color, cursor: "pointer", fontSize: 13, fontWeight: 600, padding: 0 }}>
+    {children}
+  </button>
+);
 
 export default function TrilhasPage() {
   const { t } = useTheme();
@@ -17,21 +32,42 @@ export default function TrilhasPage() {
   const [paths, setPaths] = useState(null);
   const [prompt, setPrompt] = useState(false);   // "resume in-progress?" modal
   const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(null);   // {title,message,confirmLabel,danger,action}
 
   const load = () => api.getMyPaths().then(setPaths).catch(() => setPaths([]));
   useEffect(() => { load(); }, []);
 
-  const drafts = (paths || []).filter((p) => p.status !== "published");
+  const drafts = (paths || []).filter((p) => p.status !== "published" && p.status !== "archived");
   const published = (paths || []).filter((p) => p.status === "published");
+  const archived = (paths || []).filter((p) => p.status === "archived");
   const latestDraft = drafts[drafts.length - 1];
 
   const onNew = () => { if (drafts.length) setPrompt(true); else navigate("/trilhas/nova"); };
   const resume = (id) => navigate(`/trilhas/${id}/editar`);
-  const discard = async (id) => {
-    if (!window.confirm("Descartar esta trilha em andamento? Esta ação não pode ser desfeita.")) return;
+
+  // Run a confirmed destructive/lifecycle action, then reload.
+  const runConfirmed = async (action) => {
     setBusy(true);
-    try { await api.discardPath(id); await load(); } finally { setBusy(false); }
+    try { await action(); await load(); setConfirm(null); }
+    finally { setBusy(false); }
   };
+
+  const askDiscardDraft = (p) => setConfirm({
+    title: "Descartar rascunho", danger: true, confirmLabel: "Descartar",
+    message: `Descartar “${p.title}”? Esta ação não pode ser desfeita.`,
+    action: () => api.discardPath(p.id),
+  });
+  const askDeletePublished = (p) => setConfirm({
+    title: "Excluir trilha publicada", danger: true, confirmLabel: "Excluir",
+    message: `Excluir “${p.title}” e todos os dados das turmas? Esta ação não pode ser desfeita. Para apenas tirá-la do ar, arquive em vez de excluir.`,
+    action: () => api.discardPath(p.id),
+  });
+  const askArchive = (p) => setConfirm({
+    title: "Arquivar trilha", confirmLabel: "Arquivar",
+    message: `Arquivar “${p.title}”? Ela sai do ar para os alunos, mas pode ser restaurada depois.`,
+    action: () => api.setPathStatus(p.id, "archived"),
+  });
+  const unarchive = (p) => runConfirmed(() => api.setPathStatus(p.id, "published"));
 
   return (
     <EducatorShell active="Gerenciar Trilhas">
@@ -64,8 +100,7 @@ export default function TrilhasPage() {
                   <PathGrid>
                     {drafts.map((p) => (
                       <PathCard key={p.id} p={p} onClick={() => resume(p.id)} badge={<Badge kind="draft" />}
-                        sub={<button onClick={(e) => { e.stopPropagation(); discard(p.id); }} disabled={busy}
-                          style={{ border: 0, background: "transparent", color: "#ef4444", cursor: "pointer", fontSize: 13, fontWeight: 600, padding: 0 }}>Descartar</button>} />
+                        sub={<ActionLink onClick={() => askDiscardDraft(p)} color="#ef4444" disabled={busy}>Descartar</ActionLink>} />
                     ))}
                   </PathGrid>
                 </>
@@ -76,9 +111,30 @@ export default function TrilhasPage() {
                 : <PathGrid>
                     {published.map((p) => (
                       <PathCard key={p.id} p={p} onClick={() => navigate(`/trilhas/${p.id}/acompanhamento`)} badge={<Badge kind="published" />}
-                        sub={<span><b style={{ color: t.text, fontWeight: 600 }}>{p.class_count}</b> turmas · ver acompanhamento</span>} />
+                        sub={
+                          <span style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                            <span><b style={{ color: t.text, fontWeight: 600 }}>{p.class_count}</b> turmas</span>
+                            <ActionLink onClick={() => askArchive(p)} color={t.muted} disabled={busy}>Arquivar</ActionLink>
+                            <ActionLink onClick={() => askDeletePublished(p)} color="#ef4444" disabled={busy}>Excluir</ActionLink>
+                          </span>} />
                     ))}
                   </PathGrid>}
+
+              {archived.length > 0 && (
+                <>
+                  <h2 style={{ fontSize: 16, fontWeight: 700, margin: "26px 0 12px", color: t.muted }}>Arquivadas</h2>
+                  <PathGrid>
+                    {archived.map((p) => (
+                      <PathCard key={p.id} p={p} onClick={() => navigate(`/trilhas/${p.id}/acompanhamento`)} badge={<Badge kind="archived" />}
+                        sub={
+                          <span style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+                            <ActionLink onClick={() => unarchive(p)} color={t.blueBtn} disabled={busy}>Restaurar</ActionLink>
+                            <ActionLink onClick={() => askDeletePublished(p)} color="#ef4444" disabled={busy}>Excluir</ActionLink>
+                          </span>} />
+                    ))}
+                  </PathGrid>
+                </>
+              )}
             </>
           )}
       </div>
@@ -99,6 +155,17 @@ export default function TrilhasPage() {
           </Card>
         </div>
       )}
+
+      <ConfirmModal
+        open={!!confirm}
+        title={confirm?.title}
+        message={confirm?.message}
+        confirmLabel={confirm?.confirmLabel}
+        danger={confirm?.danger}
+        busy={busy}
+        onConfirm={() => confirm && runConfirmed(confirm.action)}
+        onCancel={() => !busy && setConfirm(null)}
+      />
     </EducatorShell>
   );
 }

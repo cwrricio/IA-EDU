@@ -26,7 +26,7 @@ def learner_paths(learner_id: int):
            JOIN classes cl ON cl.id = e.class_id
            JOIN learning_paths lp ON lp.id = cl.learning_path_id
            JOIN courses c ON c.id = lp.course_id
-           WHERE e.learner_id = :u
+           WHERE e.learner_id = :u AND lp.status <> 'archived'
            ORDER BY e.id""",
         u=learner_id,
     )

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api, { currentUser, clearSession } from "../../services/api";
 import { useTheme, FONT, Owl, Button, Icon, ICONS, RoleChip, ThemeToggle } from "../../ui";
+import ConfirmModal from "../../components/ConfirmModal";
 
 const CW = 1280, CH = 720; // canvas design space (16:9)
 const FONTS = ["Inter", "Georgia", "Arial", "Times New Roman", "Courier New", "Verdana", "Trebuchet MS"];
@@ -81,6 +82,13 @@ export default function EditorPage() {
   const patchEl = (id, patch) => setLayout({ ...layout, elements: elements.map((e) => (e.id === id ? { ...e, ...patch } : e)) });
   const updEl = (patch) => element && patchEl(element.id, patch);
   const removeEl = (id) => { setLayout({ ...layout, elements: elements.filter((e) => e.id !== id) }); setSelEl(null); };
+  // Confirm deletion of a quiz element via an in-app modal (#10), not a browser popup.
+  const [confirmDel, setConfirmDel] = useState(null);
+  const requestRemove = (id) => {
+    const el = elements.find((e) => e.id === id);
+    if (el?.type === "quiz") setConfirmDel(id);
+    else removeEl(id);
+  };
   const addEl = (el) => { const e = { id: uid(), ...el }; setLayout({ ...layout, elements: [...elements, e] }); setSelEl(e.id); };
 
   const addHeading = () => addEl({ type: "heading", x: 120, y: 90, w: 1000, h: 110, text: "Novo título", fontSize: 52, fontFamily: "Inter", color: "#0f172a", bold: true, italic: false, align: "left" });
@@ -182,7 +190,7 @@ export default function EditorPage() {
       {/* toolbar */}
       <Toolbar t={t} element={element} updEl={updEl} addHeading={addHeading} addSubtitle={addSubtitle}
         addText={addText} addList={addList} pickImage={pickImage} zoom={zoom} setZoom={setZoom}
-        removeEl={removeEl} bg={layout.background} setBg={setBg} />
+        removeEl={requestRemove} bg={layout.background} setBg={setBg} />
 
       <div style={{ flex: 1, display: "grid", gridTemplateColumns: "190px 1fr 290px", gap: 12, padding: 12, minHeight: 0 }}>
         {/* slide rail */}
@@ -213,11 +221,21 @@ export default function EditorPage() {
 
         {/* properties */}
         <div style={{ background: t.surface, border: `1px solid ${t.line}`, borderRadius: 12, padding: 14, overflowY: "auto" }}>
-          <Props t={t} element={element} updEl={updEl} removeEl={removeEl}
+          <Props t={t} element={element} updEl={updEl} removeEl={requestRemove}
             isQuizSlide={isQuizSlide} quiz={cur.quiz} setQ={setQ} setAlt={setAlt}
             bg={layout.background} setBg={setBg} stage={STAGE_LABEL[cur.stage_type] || cur.stage_type} />
         </div>
       </div>
+
+      <ConfirmModal
+        open={!!confirmDel}
+        title="Excluir quiz do slide"
+        message="Remover este quiz do slide? Você pode adicioná-lo de volta depois, mas perderá o posicionamento atual."
+        confirmLabel="Excluir"
+        danger
+        onConfirm={() => { removeEl(confirmDel); setConfirmDel(null); }}
+        onCancel={() => setConfirmDel(null)}
+      />
     </div>
   );
 }
