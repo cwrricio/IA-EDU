@@ -1,0 +1,117 @@
+"""Monitor service — class analytics for the educator's Monitorar screen (#21).
+Reads block_profiles (diagnostic band) and attempts (pass/fail cycles) to build
+per-path, per-block band distributions and per-learner attention flags.
+"""
+from sqlalchemy import text
+
+from services.db import engine
+
+
+def class_stats(educator_id: int) -> dict:
+    """Return analytics for all paths in classes the educator created."""
+    with engine.connect() as c:
+        paths = c.execute(text("""
+            SELECT DISTINCT lp.id AS path_id, lp.title AS path_title
+            FROM learning_paths lp
+            JOIN classes cl ON cl.learning_path_id = lp.id
+            WHERE cl.created_by = :eid
+            ORDER BY lp.id
+        """), {"eid": educator_id}).mappings().fetchall()
+
+        result = []
+        for path in paths:
+            path_id = path["path_id"]
+
+            blocks = c.execute(text("""
+                SELECT id, title, sort_order FROM blocks
+                WHERE learning_path_id = :pid ORDER BY sort_order
+            """), {"pid": path_id}).mappings().fetchall()
+
+            enrollments = c.execute(text("""
+                SELECT e.id, e.learner_id, u.email AS learner_email
+                FROM enrollments e
+                JOIN classes cl ON e.class_id = cl.id
+                JOIN users u ON e.learner_id = u.id
+                WHERE cl.learning_path_id = :pid AND cl.created_by = :eid
+            """), {"pid": path_id, "eid": educator_id}).mappings().fetchall()
+
+            enrollment_ids = [e["id"] for e in enrollments]
+
+            profiles: dict = {}
+            attempts_map: dict = {}
+
+            if enrollment_ids:
+                for r in c.execute(text("""
+                    SELECT enrollment_id, block_id, band FROM block_profiles
+                    WHERE enrollment_id = ANY(:eids)
+                """), {"eids": enrollment_ids}).mappings().fetchall():
+                    profiles[(r["enrollment_id"], r["block_id"])] = r["band"]
+
+                for r in c.execute(text("""
+                    SELECT enrollment_id, block_id,
+                           COUNT(*) AS attempt_count,
+                           bool_or(passed) AS ever_passed
+                    FROM attempts
+                    WHERE enrollment_id = ANY(:eids)
+                    GROUP BY enrollment_id, block_id
+                """), {"eids": enrollment_ids}).mappings().fetchall():
+                    attempts_map[(r["enrollment_id"], r["block_id"])] = {
+                        "count": int(r["attempt_count"]),
+                        "passed": bool(r["ever_passed"]),
+                    }
+
+            block_stats = []
+            for block in blocks:
+                bid = block["id"]
+                bands = {"alta": 0, "regular": 0, "dificuldade": 0, "undiagnosed": 0}
+                passed_count = 0
+                attention_count = 0
+                for e in enrollments:
+                    band = profiles.get((e["id"], bid))
+                    if band:
+                        bands[band] = bands.get(band, 0) + 1
+                    else:
+                        bands["undiagnosed"] += 1
+                    att = attempts_map.get((e["id"], bid), {})
+                    if att.get("passed"):
+                        passed_count += 1
+                    elif att.get("count", 0) > 1:
+                        attention_count += 1
+
+                block_stats.append({
+                    "block_id": bid,
+                    "title": block["title"],
+                    "sort_order": block["sort_order"],
+                    "bands": bands,
+                    "passed": passed_count,
+                    "attention_count": attention_count,
+                    "learner_count": len(enrollments),
+                })
+
+            learner_stats = []
+            for e in enrollments:
+                eid = e["id"]
+                attention = any(
+                    attempts_map.get((eid, b["id"]), {}).get("count", 0) > 1
+                    and not attempts_map.get((eid, b["id"]), {}).get("passed")
+                    for b in blocks
+                )
+                learner_stats.append({
+                    "learner_id": e["learner_id"],
+                    "email": e["learner_email"],
+                    "status": "attention" if attention else "ok",
+                    "blocks_passed": sum(
+                        1 for b in blocks if attempts_map.get((eid, b["id"]), {}).get("passed")
+                    ),
+                    "blocks_total": len(blocks),
+                })
+
+            result.append({
+                "path_id": path_id,
+                "path_title": path["path_title"],
+                "learner_count": len(enrollments),
+                "blocks": block_stats,
+                "learners": learner_stats,
+            })
+
+        return {"stats": result}
