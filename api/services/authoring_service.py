@@ -232,6 +232,27 @@ def save_block_slides(block_id: int, slides):
     return {"updated": updated_slides, "updated_questions": updated_questions}
 
 
+def add_slide(block_id: int, stage_type: str = "conteudo", title: str = "Novo slide"):
+    """Add a blank slide to a Block (#15 — add slides in the canvas). Appended at the end;
+    returns it in the same shape as get_block_slides' items."""
+    with engine.begin() as conn:
+        order = conn.execute(text(
+            "SELECT COALESCE(MAX(sort_order)+1, 0) FROM slides WHERE block_id=:b"), {"b": block_id}).scalar()
+        sid = conn.execute(text(
+            "INSERT INTO slides (block_id, sort_order, stage_type, title, body) "
+            "VALUES (:b,:o,:s,:t,'') RETURNING id"),
+            {"b": block_id, "o": order, "s": stage_type, "t": title}).scalar()
+    return {"id": sid, "sort_order": order, "stage_type": stage_type, "title": title,
+            "body": "", "bullets": None, "callouts": None, "layout": None, "quiz": None, "images": []}
+
+
+def delete_slide(slide_id: int):
+    """Delete a slide (#15). Cascades to its images links + quiz (schema ON DELETE CASCADE)."""
+    with engine.begin() as conn:
+        conn.execute(text("DELETE FROM slides WHERE id=:s"), {"s": slide_id})
+    return {"deleted": True}
+
+
 def create_source(filename: str, storage_ref: str, course_id: int = None) -> int:
     """Insert a Source record (MinIO ref + optional course link). Returns source_id."""
     with engine.begin() as conn:

@@ -51,6 +51,28 @@ def test_block_edit_requires_educator(scenario):
     assert client.get(f"/api/blocks/{scenario['block']}", headers=_auth(learner)).status_code == 403
 
 
+# --- #15 add / delete slides in the canvas ---
+
+def test_add_and_delete_slide(scenario):
+    before = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    n0 = len(before["slides"])
+    added = client.post(f"/api/blocks/{scenario['block']}/slide", json={}, headers=_auth(_ed(scenario)))
+    assert added.status_code == 200
+    sid = added.json()["id"]
+    after = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    assert len(after["slides"]) == n0 + 1
+    deleted = client.delete(f"/api/slides/{sid}", headers=_auth(_ed(scenario)))
+    assert deleted.status_code == 200
+    final = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    assert len(final["slides"]) == n0
+
+
+def test_add_slide_requires_owner(scenario):
+    intruder = create_access_token({"id": 999999, "role": "educator", "email": "x@x"})
+    r = client.post(f"/api/blocks/{scenario['block']}/slide", json={}, headers=_auth(intruder))
+    assert r.status_code == 403
+
+
 # --- #8 full Canva editing: bullets + quiz questions ---
 
 def test_get_block_slides_includes_quiz_with_answer_key(scenario):

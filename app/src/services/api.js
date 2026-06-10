@@ -442,6 +442,10 @@ const api = {
   getBlockSlides: async (blockId) => (await axios.get(`${API_URL}/blocks/${blockId}`)).data,
   saveBlockSlides: async (blockId, slides) =>
     (await axios.put(`${API_URL}/blocks/${blockId}/slides`, { slides })).data,
+  addBlockSlide: async (blockId, body = {}) =>
+    (await axios.post(`${API_URL}/blocks/${blockId}/slide`, body)).data,
+  deleteBlockSlide: async (slideId) =>
+    (await axios.delete(`${API_URL}/slides/${slideId}`)).data,
   generateSlideImage: async (slideId, prompt) =>
     (await axios.post(`${API_URL}/slides/${slideId}/image`, { prompt }, { timeout: 120000 })).data,
   uploadSlideImage: async (slideId, file) => {

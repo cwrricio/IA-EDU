@@ -202,6 +202,20 @@ async def save_block(block_id: int, data: dict = Body(...), user: dict = Depends
     return authoring_service.save_block_slides(block_id, data.get("slides") or [])
 
 
+@router.post("/blocks/{block_id}/slide")
+async def add_block_slide(block_id: int, data: dict = Body(default={}), user: dict = Depends(require_role("educator"))):
+    """Add a blank slide to a Block in the canvas (#15). Owner-only."""
+    _require_block_owner(block_id, user)
+    return authoring_service.add_slide(block_id, (data.get("stage_type") or "conteudo"), (data.get("title") or "Novo slide"))
+
+
+@router.delete("/slides/{slide_id}")
+async def delete_block_slide(slide_id: int, user: dict = Depends(require_role("educator"))):
+    """Delete a slide from the canvas (#15). Owner-only."""
+    _require_slide_owner(slide_id, user)
+    return authoring_service.delete_slide(slide_id)
+
+
 @router.post("/slides/{slide_id}/image")
 async def generate_slide_image(slide_id: int, data: dict = Body(...),
                                user: dict = Depends(require_role("educator")),

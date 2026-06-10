@@ -168,6 +168,28 @@ export default function EditorPage() {
   };
   const setAlt = (qi, ai, v) => setQ(qi, { alternatives: cur.quiz.questions[qi].alternatives.map((a, j) => (j === ai ? { ...a, body: v } : a)) });
 
+  // --- add / delete slides in the canvas (#15) ---
+  const [confirmDelSlide, setConfirmDelSlide] = useState(null);
+  const addSlide = async () => {
+    try {
+      const s = await api.addBlockSlide(blockId);
+      setSlides((prev) => [...prev, { ...s, layout: defaultLayout(s) }]);
+      setSel(slides.length); setSelEl(null);
+      flash("ok", "Slide adicionado ✓");
+    } catch (e) { flash("warn", e?.response?.data?.detail || "Falha ao adicionar slide."); }
+  };
+  const deleteSlide = async (idx) => {
+    const s = slides[idx];
+    try {
+      if (s?.id) await api.deleteBlockSlide(s.id);
+      const next = slides.filter((_, i) => i !== idx);
+      setSlides(next);
+      setSel((p) => Math.max(0, Math.min(next.length - 1, p > idx ? p - 1 : p)));
+      setSelEl(null); setConfirmDelSlide(null);
+      flash("ok", "Slide excluído ✓");
+    } catch (e) { flash("warn", e?.response?.data?.detail || "Falha ao excluir slide."); }
+  };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -217,12 +239,18 @@ export default function EditorPage() {
         {/* slide rail */}
         <div style={{ background: t.surface, border: `1px solid ${t.line}`, borderRadius: 12, padding: 8, overflowY: "auto", display: "grid", gap: 8, alignContent: "start" }}>
           {slides.map((s, i) => (
-            <button key={s.id} onClick={() => { setSel(i); setSelEl(null); }}
-              style={{ textAlign: "left", border: `2px solid ${i === sel ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 9, padding: 8, cursor: "pointer", color: t.text }}>
-              <div style={{ fontSize: 10.5, color: t.muted, marginBottom: 4 }}>{i + 1} · {STAGE_LABEL[s.stage_type] || s.stage_type}</div>
-              <Thumb slide={s} />
-            </button>
+            <div key={s.id} style={{ position: "relative" }}>
+              <button onClick={() => { setSel(i); setSelEl(null); }}
+                style={{ width: "100%", textAlign: "left", border: `2px solid ${i === sel ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 9, padding: 8, cursor: "pointer", color: t.text }}>
+                <div style={{ fontSize: 10.5, color: t.muted, marginBottom: 4 }}>{i + 1} · {STAGE_LABEL[s.stage_type] || s.stage_type}</div>
+                <Thumb slide={s} />
+              </button>
+              <button onClick={(e) => { e.stopPropagation(); setConfirmDelSlide(i); }} title="Excluir slide"
+                style={{ position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: 6, border: 0, background: "rgba(15,23,42,.55)", color: "#fff", cursor: "pointer", fontSize: 14, lineHeight: 1, display: "grid", placeItems: "center" }}>×</button>
+            </div>
           ))}
+          <button onClick={addSlide}
+            style={{ height: 38, border: `1px dashed ${t.dash}`, borderRadius: 9, background: t.surfaceAlt, color: t.blueBtn, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>+ Slide</button>
         </div>
 
         {/* canvas stage */}
@@ -256,6 +284,16 @@ export default function EditorPage() {
         danger
         onConfirm={() => { removeEl(confirmDel); setConfirmDel(null); }}
         onCancel={() => setConfirmDel(null)}
+      />
+
+      <ConfirmModal
+        open={confirmDelSlide !== null}
+        title="Excluir slide"
+        message={`Excluir o slide ${confirmDelSlide != null ? confirmDelSlide + 1 : ""} (${STAGE_LABEL[slides[confirmDelSlide]?.stage_type] || slides[confirmDelSlide]?.stage_type || ""})? Esta ação remove o slide do bloco e não pode ser desfeita.`}
+        confirmLabel="Excluir slide"
+        danger
+        onConfirm={() => deleteSlide(confirmDelSlide)}
+        onCancel={() => setConfirmDelSlide(null)}
       />
     </div>
   );

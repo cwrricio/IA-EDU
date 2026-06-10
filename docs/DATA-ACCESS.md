@@ -41,8 +41,8 @@ Exemplos:
 ```sql
 \dt                                  -- lista tabelas
 SELECT id, title, status FROM learning_paths ORDER BY id;
-SELECT id, stage_type, layout IS NOT NULL AS tem_canvas FROM slides WHERE block_id = 1;
-SELECT enrollment_id, block_id, cycle_number, passed FROM attempts ORDER BY id DESC LIMIT 20;
+  SELECT id, stage_type, layout IS NOT NULL AS tem_canvas FROM slides WHERE block_id = 1;
+  SELECT enrollment_id, block_id, cycle_number, passed FROM attempts ORDER BY id DESC LIMIT 20;
 SELECT learner_id, affinity FROM approach_affinity;   -- afinidade do aluno (#13)
 ```
 
