@@ -44,9 +44,9 @@ with `docker compose exec api python scripts/seed_test_users.py`).
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | **done via TDD**: deterministic affinity (feeds regen), AGNO briefings, clustering run |
 | 8 | Migrate front to the new design system | #17–#22 | **done**: #17, #18 Login, #19 Home, #20 Block Player, #21 full (Perfil/Trilhas/Geração/Canva/Monitorar), #22 Source upload+MinIO+DB |
 | 9 | Canva editing + AI images | #8, #9 | **done via TDD**: rich freeform canvas (heading/subtitle/text/list/image/quiz, drag+resize, rich text, zoom, drag-drop upload) saved as `slides.layout` and rendered in the player; image gen + upload on educator key -> MinIO |
-| 11 | DB inspection tooling | — | Adminer (web DB browser) on :8080; `docs/DATA-ACCESS.md` (Postgres/MinIO/Adminer access) |
-
 | 10 | Pedagogy review of generated content | #23 | **done**: prompts encode narrative arc + question-quality criteria; `docs/PEDAGOGY.md` guidelines |
+| 11 | DB inspection tooling | — | Adminer (web DB browser) on :8080; `docs/DATA-ACCESS.md` (Postgres/MinIO/Adminer access) |
+| 12 | Sharing + slide design system | #20/#21 | **done via TDD**: Kahoot-like access codes (`classes.access_code`) + join-by-code + share (WhatsApp/e-mail/link); redesigned student home (continue + join); slide design system (`SlideShell` chrome) + one-question-per-slide quiz; `docs/SLIDE-DESIGN.md` |
 
 Other issues on the board: #16 prototype (**done**). Front cleanup **done** (throwaway
 prototype, `/ui` showcase, and the entire old front removed; bundle JS 528->365kB).
