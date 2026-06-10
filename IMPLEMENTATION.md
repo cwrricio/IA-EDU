@@ -44,14 +44,13 @@ volume to re-apply: `docker compose down -v`).
 Other issues on the board: #16 prototype (**done**). Front cleanup **done** (throwaway
 prototype, `/ui` showcase, and the entire old front removed; bundle JS 528->365kB).
 
-**All tracked issues (#3–#23) are implemented.** Known follow-ups, not in any issue's
-acceptance criteria:
-- **Serve the regenerated Attempt snapshot to the learner.** #11 persists a full
-  self-contained snapshot (with #12 images) per cycle, but `get_block_for_learner` still
-  serves the Base Version slides; the learner re-takes the Evaluative on the original
-  content. Serving the latest snapshot on retry would close the loop end-to-end — it needs
-  a snapshot→stages transform and the same answer-key stripping the Base view already does.
-- Deep prune of now-orphaned legacy component dirs (already tree-shaken out of the bundle).
+**All tracked issues (#3–#23) are implemented.** The adaptive loop is now closed
+end-to-end: a failed Evaluative → regeneration (new approach + #12 images, educator key)
+→ the learner is served the regenerated snapshot and scored against ITS answer key →
+retry, unbounded until pass. Answer keys never cross the wire (base or snapshot).
+
+Known follow-up, not blocking: deep prune of now-orphaned legacy component dirs
+(already tree-shaken out of the bundle).
 
 ## Done so far
 
