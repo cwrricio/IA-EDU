@@ -73,6 +73,19 @@ def test_add_slide_requires_owner(scenario):
     assert r.status_code == 403
 
 
+def test_put_block_slides_saves_callouts(scenario):
+    """#15: editing the Revise/Aprofunde callouts on a content slide persists them."""
+    sid = client.post(f"/api/blocks/{scenario['block']}/slide", json={}, headers=_auth(_ed(scenario))).json()["id"]
+    callouts = [{"kind": "revise", "titulo": "Revise", "itens": ["a", "b"]},
+                {"kind": "aprofunde", "titulo": "Aprofunde", "itens": ["c"]}]
+    r = client.put(f"/api/blocks/{scenario['block']}/slides",
+                   json={"slides": [{"id": sid, "callouts": callouts}]}, headers=_auth(_ed(scenario)))
+    assert r.status_code == 200
+    got = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    slide = next(s for s in got["slides"] if s["id"] == sid)
+    assert slide["callouts"][0]["kind"] == "revise" and slide["callouts"][0]["itens"] == ["a", "b"]
+
+
 # --- #8 full Canva editing: bullets + quiz questions ---
 
 def test_get_block_slides_includes_quiz_with_answer_key(scenario):

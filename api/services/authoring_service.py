@@ -201,6 +201,9 @@ def save_block_slides(block_id: int, slides):
             if "bullets" in s:
                 sets.append("bullets=CAST(:bul AS JSONB)")
                 params["bul"] = _json.dumps(s["bullets"]) if s["bullets"] is not None else None
+            if "callouts" in s:
+                sets.append("callouts=CAST(:cal AS JSONB)")
+                params["cal"] = _json.dumps(s["callouts"]) if s["callouts"] is not None else None
             if "layout" in s:
                 sets.append("layout=CAST(:lay AS JSONB)")
                 params["lay"] = _json.dumps(s["layout"]) if s["layout"] is not None else None

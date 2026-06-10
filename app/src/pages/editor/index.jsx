@@ -168,6 +168,9 @@ export default function EditorPage() {
   };
   const setAlt = (qi, ai, v) => setQ(qi, { alternatives: cur.quiz.questions[qi].alternatives.map((a, j) => (j === ai ? { ...a, body: v } : a)) });
 
+  // --- callouts on a content slide (#15: editable Revise/Aprofunde in the initial version) ---
+  const setCallouts = (callouts) => { snapshot(); setSlides(slides.map((s, i) => (i === sel ? { ...s, callouts } : s))); setDirty(true); };
+
   // --- add / delete slides in the canvas (#15) ---
   const [confirmDelSlide, setConfirmDelSlide] = useState(null);
   const addSlide = async () => {
@@ -199,6 +202,7 @@ export default function EditorPage() {
           id: s.id,
           title: head ? head.text : s.title,
           layout: s.layout,
+          callouts: s.callouts ?? null,
           quiz: s.quiz ? { questions: s.quiz.questions.map((q) => ({ id: q.id, body: q.body, answer_index: q.answer_index, alternatives: q.alternatives })) } : undefined,
         };
       }));
@@ -273,6 +277,7 @@ export default function EditorPage() {
           <Props t={t} element={element} updEl={updEl} removeEl={requestRemove}
             isQuizSlide={isQuizSlide} quiz={cur.quiz} setQ={setQ} setAlt={setAlt}
             bg={layout.background} setBg={setBg} stage={STAGE_LABEL[cur.stage_type] || cur.stage_type} />
+          {cur.stage_type === "conteudo" && <CalloutEditor t={t} callouts={cur.callouts} setCallouts={setCallouts} />}
         </div>
       </div>
 
@@ -448,6 +453,56 @@ function Props({ t, element, updEl, removeEl, isQuizSlide, quiz, setQ, setAlt, b
         </div>
       )}
     </>
+  );
+}
+
+// ---------- callouts editor (content slides) — the "dois bloquinhos" (#15) ----------
+function CalloutEditor({ t, callouts, setCallouts }) {
+  const list = Array.isArray(callouts) ? callouts : [];
+  const upd = (i, patch) => setCallouts(list.map((c, j) => (j === i ? { ...c, ...patch } : c)));
+  const updItem = (i, j, v) => upd(i, { itens: (list[i].itens || []).map((it, k) => (k === j ? v : it)) });
+  const addItem = (i) => upd(i, { itens: [...(list[i].itens || []), "Novo tópico"] });
+  const rmItem = (i, j) => upd(i, { itens: (list[i].itens || []).filter((_, k) => k !== j) });
+  const rmCallout = (i) => setCallouts(list.filter((_, k) => k !== i));
+  const addCallout = (kind) => setCallouts([...list, {
+    kind, titulo: kind === "aprofunde" ? "Aprofunde seu conhecimento" : kind === "lembre" ? "Lembre-se disso" : "Revise conceitos importantes",
+    itens: ["Novo tópico"],
+  }]);
+  const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${t.line}`, borderRadius: 8, padding: "7px 9px", fontSize: 13, background: t.surfaceAlt, color: t.text, fontFamily: "inherit" };
+  return (
+    <div style={{ marginTop: 16, borderTop: `1px solid ${t.line}`, paddingTop: 12 }}>
+      <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", color: t.muted, marginBottom: 6 }}>Callouts (Revise / Aprofunde)</div>
+      {list.length === 0 && <p style={{ color: t.muted, fontSize: 12.5, margin: "0 0 8px" }}>Bloquinhos de revisão e aprofundamento que aparecem na lâmina do aluno.</p>}
+      {list.map((c, i) => (
+        <div key={i} style={{ border: `1px solid ${t.line}`, borderRadius: 10, padding: 10, marginBottom: 10 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+            <select value={c.kind || "revise"} onChange={(e) => upd(i, { kind: e.target.value })} style={{ ...inp, width: "auto", padding: "5px 7px" }}>
+              <option value="revise">📖 Revise</option>
+              <option value="aprofunde">🔎 Aprofunde</option>
+              <option value="lembre">📌 Lembre-se</option>
+            </select>
+            <button onClick={() => rmCallout(i)} title="Remover callout" style={{ marginLeft: "auto", border: 0, background: "transparent", color: "#ef4444", cursor: "pointer", fontSize: 16 }}>🗑</button>
+          </div>
+          <input value={c.titulo || ""} onChange={(e) => upd(i, { titulo: e.target.value })} placeholder="Título" style={{ ...inp, fontWeight: 600, marginBottom: 6 }} />
+          <div style={{ display: "grid", gap: 5 }}>
+            {(c.itens || []).map((it, j) => (
+              <div key={j} style={{ display: "flex", gap: 5 }}>
+                <input value={it} onChange={(e) => updItem(i, j, e.target.value)} style={inp} />
+                <button onClick={() => rmItem(i, j)} style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 15 }}>×</button>
+              </div>
+            ))}
+            <button onClick={() => addItem(i)} style={{ height: 30, border: `1px dashed ${t.dash}`, borderRadius: 7, background: t.surfaceAlt, color: t.blueBtn, fontWeight: 600, cursor: "pointer", fontSize: 12 }}>+ Tópico</button>
+          </div>
+        </div>
+      ))}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        {["revise", "aprofunde", "lembre"].map((k) => (
+          <button key={k} onClick={() => addCallout(k)} style={{ flex: 1, minWidth: 80, height: 32, border: `1px dashed ${t.dash}`, borderRadius: 8, background: t.surfaceAlt, color: t.blueBtn, fontWeight: 600, cursor: "pointer", fontSize: 12 }}>
+            + {k === "aprofunde" ? "Aprofunde" : k === "lembre" ? "Lembre-se" : "Revise"}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
