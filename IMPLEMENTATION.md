@@ -34,7 +34,7 @@ volume to re-apply: `docker compose down -v`).
 | 3 | JWT auth (argon2) + role/ownership enforcement | #3, #4 | **done**: login + per-controller enforcement; legacy progress/course hardened (#4) |
 | 4 | Educator BYO key + provider-abstracted OpenAI client | #5, #6 | **done** |
 | 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
-| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD**: state machine, endpoints, **regeneration on the educator key** (sanfona). #12 read-side (learners see images) done; image-ON during regen still pending |
+| 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD**: state machine, endpoints, **regeneration on the educator key** (sanfona); #12 image policy ON/OFF on regeneration (educator key -> MinIO) |
 | 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | **done via TDD**: deterministic affinity (feeds regen), AGNO briefings, clustering run |
 | 8 | Migrate front to the new design system | #17–#22 | **done**: #17, #18 Login, #19 Home, #20 Block Player, #21 full (Perfil/Trilhas/Geração/Canva/Monitorar), #22 Source upload+MinIO+DB |
 | 9 | Canva editing + AI images | #8, #9 | **done via TDD** (94 tests): full Base-Version editing (bullets + quiz); image gen on educator key -> MinIO |
@@ -43,8 +43,15 @@ volume to re-apply: `docker compose down -v`).
 
 Other issues on the board: #16 prototype (**done**). Front cleanup **done** (throwaway
 prototype, `/ui` showcase, and the entire old front removed; bundle JS 528->365kB).
-Remaining polish (not blocking): #12 image-ON *during regeneration* (read-side done),
-and a deep prune of now-orphaned legacy component dirs (tree-shaken out of the bundle).
+
+**All tracked issues (#3–#23) are implemented.** Known follow-ups, not in any issue's
+acceptance criteria:
+- **Serve the regenerated Attempt snapshot to the learner.** #11 persists a full
+  self-contained snapshot (with #12 images) per cycle, but `get_block_for_learner` still
+  serves the Base Version slides; the learner re-takes the Evaluative on the original
+  content. Serving the latest snapshot on retry would close the loop end-to-end — it needs
+  a snapshot→stages transform and the same answer-key stripping the Base view already does.
+- Deep prune of now-orphaned legacy component dirs (already tree-shaken out of the bundle).
 
 ## Done so far
 
