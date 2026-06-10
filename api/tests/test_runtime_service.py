@@ -231,6 +231,14 @@ def test_first_block_never_locked(scenario):
     assert block_locked(scenario["enrollment"], scenario["block"]) is False
 
 
+def test_done_block_stays_open_even_if_predecessor_unfinished(scenario):
+    """A block the learner already finished is always revisitable, never re-locked."""
+    from services.runtime_service import block_locked
+    b2 = _add_block(scenario["path"], 1)
+    _set_state(scenario["enrollment"], b2, "passed")  # b2 done, but b1 (predecessor) is not
+    assert block_locked(scenario["enrollment"], b2) is False
+
+
 def test_enforce_sanfona_never_drops_prior_laminas():
     """The accordion invariant: a regenerated block with fewer pages keeps the prior ones."""
     from services.authoring_agent import AuthoringAgent

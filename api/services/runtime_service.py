@@ -104,9 +104,10 @@ def list_blocks_for_learner(enrollment_id):
         for b in blocks:
             st = states.get(b["id"]) or "not_started"
             done = st in _DONE_STATES
+            # A block already done stays open (revisit); only not-yet-done blocks lock.
             out.append({"id": b["id"], "sort_order": b["sort_order"], "title": b["title"],
                         "stages": int(counts.get(b["id"], 0)), "state": st, "done": done,
-                        "locked": requires and not prev_done})
+                        "locked": requires and not prev_done and not done})
             prev_done = done
     return {"path_id": path["id"], "path_title": path["title"],
             "requires_prerequisite": requires, "blocks": out}
@@ -121,6 +122,12 @@ def block_locked(enrollment_id, block_id):
                JOIN learning_paths lp ON lp.id = b.learning_path_id WHERE b.id=:b"""),
             {"b": block_id}).mappings().first()
         if not row or not row["requires_prerequisite"]:
+            return False
+        # An already-done block stays open for revisiting.
+        own = conn.execute(text(
+            "SELECT state FROM block_run_states WHERE enrollment_id=:e AND block_id=:b"),
+            {"e": enrollment_id, "b": block_id}).scalar()
+        if own in _DONE_STATES:
             return False
         prev = conn.execute(text(
             """SELECT b2.id FROM blocks b1
