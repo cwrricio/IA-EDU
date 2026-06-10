@@ -27,6 +27,10 @@ Ports: Postgres host **5433**→5432 (avoids a local Postgres on 5432); MinIO 90
 mentoria/mentoria/mentoria), MinIO console at http://localhost:9001 (mentoria/mentoria123).
 Full guide: `docs/DATA-ACCESS.md`.
 
+**Test users:** educator `emanuel@mentoria.edu` / `emanuel123` and `teacher@teacher.com` / `123`;
+learner `estudante@mentoria.edu` / `estudante123` (enrolled in classes with content — recreate
+with `docker compose exec api python scripts/seed_test_users.py`).
+
 ## Task roadmap (dependency order)
 
 | # | Task | Issues | Status |
