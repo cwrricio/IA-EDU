@@ -40,7 +40,7 @@ def get_regenerator():
     from services.authoring_agent import AuthoringAgent
 
     async def _regen(enrollment_id: int, block_id: int, educator_id: int):
-        from services import macro_service
+        from services import macro_service, image_service
 
         tried = runtime_service.tried_approaches(enrollment_id, block_id)
         block = fetch_one("SELECT title FROM blocks WHERE id = :b", b=block_id)
@@ -49,7 +49,11 @@ def get_regenerator():
         affinity = macro_service.get_affinity(learner["learner_id"]) if learner else None
         preferred = (affinity or {}).get("preferred", [])
         agent = AuthoringAgent.for_educator(educator_id)
-        return await agent.regenerate_block(block["title"], "", tried, preferred=preferred)
+        produced = await agent.regenerate_block(block["title"], "", tried, preferred=preferred)
+        # Image policy (#12): ON -> generate on the educator key; OFF -> reuse base refs.
+        produced["block"] = await image_service.apply_regen_image_policy(
+            produced.get("block") or {}, block_id, educator_id)
+        return produced
 
     return _regen
 

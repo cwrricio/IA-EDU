@@ -26,6 +26,54 @@ def attach_image(slide_id: int, raw: bytes, alt_text: str, educator_id: int,
     return {"image_id": image_id, "storage_ref": key, "url": storage_service.presigned_url(key)}
 
 
+def store_image(raw: bytes, alt_text: str, educator_id: int, content_type: str = "image/png") -> dict:
+    """Upload image bytes + insert an images row, WITHOUT linking to a slide (used by
+    regeneration, whose content lives in an Attempt snapshot, not the slides table)."""
+    key = storage_service.upload_image(raw, content_type)
+    with engine.begin() as c:
+        image_id = c.execute(text(
+            "INSERT INTO images (storage_ref, alt_text, ai_generated, created_by) "
+            "VALUES (:r,:a,true,:u) RETURNING id"),
+            {"r": key, "a": alt_text, "u": educator_id}).scalar()
+    return {"image_id": image_id, "storage_ref": key, "url": storage_service.presigned_url(key)}
+
+
+def base_version_image_refs(block_id: int) -> list[dict]:
+    """Image references already attached to a Block's Base Version slides (for the OFF
+    policy: reuse these, generate nothing)."""
+    with engine.connect() as c:
+        rows = c.execute(text(
+            """SELECT DISTINCT i.id, i.storage_ref, i.alt_text
+               FROM slide_images si
+               JOIN slides s ON s.id = si.slide_id
+               JOIN images i ON i.id = si.image_id
+               WHERE s.block_id = :b"""), {"b": block_id}).mappings().all()
+    return [{"image_id": r["id"], "alt_text": r["alt_text"],
+             "url": storage_service.presigned_url(r["storage_ref"])} for r in rows]
+
+
+async def apply_regen_image_policy(block: dict, block_id: int, educator_id: int,
+                                   generate_fn=None) -> dict:
+    """Apply the educator image policy (#12/ADR-0011) to a freshly regenerated Block.
+    ON  -> generate one image on the educator's key (generate_fn), store in MinIO, embed.
+    OFF -> reuse the Base Version image references, generate none.
+    The Learner sets nothing and pays nothing. Returns the block dict with `block["images"]`."""
+    from services.keys_service import get_image_prefs
+
+    if get_image_prefs(educator_id):
+        gen = generate_fn or generate_image_bytes
+        topic = block.get("problematizacao", {}).get("titulo") or "ilustração do conteúdo"
+        try:
+            raw, content_type = await gen(f"Ilustração didática para: {topic}", educator_id)
+            stored = store_image(raw, topic, educator_id, content_type)
+            block["images"] = [stored]
+        except Exception:
+            block["images"] = base_version_image_refs(block_id)  # fail-safe: reuse base
+    else:
+        block["images"] = base_version_image_refs(block_id)
+    return block
+
+
 def images_for_slide(conn, slide_id: int) -> list[dict]:
     """Attached images (with presigned URLs) for a slide. Takes an open connection."""
     rows = conn.execute(text(
