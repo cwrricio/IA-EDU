@@ -247,6 +247,23 @@ Image plumbing **#9** (authoring image toggle → MinIO) unblocks the #12 image-
 - **Learner Início (#1)**: now a progress dashboard (stats + progress bar + "continue de onde parou");
   Minhas Trilhas split into its own `/minhas-trilhas` page (catalog + join).
 
+## Runtime/UX batch 2 (branch `grill`, 138 tests)
+- **Block player rework**: #13 stages now play in order — problematização+objetivos (intro)
+  BEFORE the diagnostic, then conteúdo+recap, evaluative, summary (`bloco/index.jsx` splits
+  intro/body/summary). #14/#19 diagnostic-result screen with per-band feedback. #16 diagnostic
+  is once-only (`submit_diagnostic` idempotent) and the player resumes by run state. #22 quiz
+  keyboard nav (↑/↓ focus, space select, enter confirm+next). #18 regen disclaimer removed.
+  #17 theme toggle white on blue bars (`ThemeToggle onDark`).
+- **Share/access (#12/#11)**: `/login?code=` auto-joins and lands in the trail; richer
+  multi-line WhatsApp message (URL auto-links). Join URL uses `window.location.origin`.
+
+## Still open from batch 2 (not started)
+- #12 (null-answer policy toggle + reflect blank/correct/incorrect), #13 (Monitorar per-trail
+  drill-down + per-attempt per-question answers — needs storing selected answers per Attempt),
+  #14 (editor/geração: drag&drop fix, PDF/loader, resumo destaque, objetivos cortados, voltar
+  consistente), #15 (canvas same design-system as final slides + callout modals + Del/Ctrl+Z
+  shortcuts + optimization — **BLOCKED: needs the reference image re-shared**).
+
 ## Known cleanup owed (not blocking)
 - Pre-existing React "unique key" warning in `pages/monitorar` `PorTrilha` (not touched this batch).
 - Merge conflicts still open in `package-lock.json` (root) and `.gitignore`
