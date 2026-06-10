@@ -16,6 +16,63 @@ def _answer_key(conn, block_id, kind):
         {"b": block_id, "k": kind}).all()]
 
 
+def _latest_snapshot(conn, enrollment_id, block_id):
+    """The most recent regenerated content snapshot for this (Learner, Block), or None.
+    After a regeneration the learner works on this snapshot, not the Base Version."""
+    import json as _json
+    row = conn.execute(text(
+        """SELECT content_snapshot FROM attempts
+           WHERE enrollment_id=:e AND block_id=:b AND content_snapshot IS NOT NULL
+           ORDER BY cycle_number DESC LIMIT 1"""),
+        {"e": enrollment_id, "b": block_id}).scalar()
+    if row is None:
+        return None
+    return row if isinstance(row, dict) else _json.loads(row)
+
+
+def _snapshot_key(snap, kind):
+    """Answer key from a regenerated snapshot's quiz (the snapshot is self-contained)."""
+    field = "diagnostico" if kind == "diagnostic" else "avaliativo"
+    perguntas = (snap.get(field) or {}).get("perguntas") or []
+    return [int(p.get("resposta", 0) or 0) for p in perguntas]
+
+
+def _snapshot_quiz_view(kind, perguntas):
+    """Player-shaped quiz from snapshot questions — WITHOUT the answer key (no leak)."""
+    questions = []
+    for i, p in enumerate(perguntas or []):
+        questions.append({"id": i, "body": p.get("pergunta", ""),
+                          "alternatives": [{"position": j, "body": a}
+                                           for j, a in enumerate(p.get("alternativas") or [])]})
+    return {"kind": kind, "questions": questions}
+
+
+def _snapshot_to_stages(snap):
+    """Transform a regenerated block snapshot into the same `stages` shape the Base
+    Version view returns. Answer keys are stripped (scoring stays server-side)."""
+    stages = []
+
+    def add(stage_type, title, body=None, bullets=None, images=None, quiz=None):
+        stages.append({"sort_order": len(stages), "stage_type": stage_type, "title": title,
+                       "body": body, "bullets": bullets, "images": images or [], "quiz": quiz})
+
+    prob = snap.get("problematizacao") or {}
+    add("problematizacao", prob.get("titulo"), body=prob.get("conteudo"), images=snap.get("images") or [])
+    obj = snap.get("objetivos") or {}
+    add("objetivos", obj.get("titulo"), bullets=obj.get("objetivos"))
+    diag = snap.get("diagnostico") or {}
+    add("quiz_diagnostico", diag.get("titulo"), quiz=_snapshot_quiz_view("diagnostic", diag.get("perguntas")))
+    for pg in snap.get("conteudo") or []:
+        add("conteudo", pg.get("titulo"), body=pg.get("paragrafo") or pg.get("conteudo"), bullets=pg.get("topicos"))
+    recap = snap.get("block_recap") or {}
+    add("block_recap", recap.get("titulo"), body=recap.get("conteudo"))
+    aval = snap.get("avaliativo") or {}
+    add("quiz_avaliativo", aval.get("titulo"), quiz=_snapshot_quiz_view("evaluative", aval.get("perguntas")))
+    summ = snap.get("block_summary") or {}
+    add("block_summary", summ.get("titulo"), body=summ.get("conteudo"))
+    return stages
+
+
 def submit_diagnostic(enrollment_id, block_id, selected):
     """Score the Block's Diagnostic, band the Profile, persist it + the run state,
     and return the route (ADR-0004/0010)."""
@@ -47,7 +104,9 @@ def submit_evaluative(enrollment_id, block_id, selected):
     from services.runtime import score_quiz, evaluative_passed
 
     with engine.begin() as conn:
-        key = _answer_key(conn, block_id, "evaluative")
+        # If a regeneration is active, score against the snapshot's key (#11/#12); else base.
+        snap = _latest_snapshot(conn, enrollment_id, block_id)
+        key = _snapshot_key(snap, "evaluative") if snap else _answer_key(conn, block_id, "evaluative")
         score = score_quiz(selected, key)
         passed = evaluative_passed(score)
         cycle = conn.execute(text(
@@ -83,6 +142,19 @@ def get_block_for_learner(enrollment_id, block_id):
         profile = conn.execute(text(
             "SELECT band, diagnostic_score FROM block_profiles WHERE enrollment_id=:e AND block_id=:b"),
             {"e": enrollment_id, "b": block_id}).mappings().first()
+
+        # If a regeneration is active, serve the latest snapshot (re-taught content +
+        # its own evaluative) instead of the Base Version (#11/#12). Keys stay stripped.
+        snap = _latest_snapshot(conn, enrollment_id, block_id)
+        if snap is not None:
+            return {
+                "block": dict(block),
+                "state": state or "not_started",
+                "profile": dict(profile) if profile else None,
+                "stages": _snapshot_to_stages(snap),
+                "regenerated": True,
+            }
+
         slides = conn.execute(text(
             """SELECT id, sort_order, stage_type, title, body, bullets
                FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()

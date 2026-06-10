@@ -110,6 +110,9 @@ export default function BlockPlayer() {
     setBusy(true);
     try {
       const r = await api.regenerateBlock(enrollmentId, blockId);
+      // Re-fetch so the learner sees the re-taught content + its own evaluative (#11/#12).
+      const fresh = await api.getBlock(enrollmentId, blockId);
+      setView(fresh);
       setResult({ regen: r });
       setCi(0); setPhase("content");
     } catch {
