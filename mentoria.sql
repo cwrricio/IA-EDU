@@ -103,7 +103,8 @@ CREATE TABLE learning_paths (
     source_id          BIGINT      REFERENCES sources(id),
     title              TEXT        NOT NULL,
     description        TEXT,
-    status             TEXT        NOT NULL DEFAULT 'draft',      -- draft | published (Curation Gate)
+    status             TEXT        NOT NULL DEFAULT 'draft',      -- draft | published | archived (Curation Gate / lifecycle)
+    requires_prerequisite BOOLEAN  NOT NULL DEFAULT true,         -- #4: gate Block N behind Block N-1
     forked_from_path_id BIGINT     REFERENCES learning_paths(id), -- ADR-0006 lineage
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );

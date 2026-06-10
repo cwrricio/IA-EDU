@@ -45,6 +45,7 @@ export default function GeracaoPage() {
   const [topics, setTopics] = useState([]);         // editable lines
   const [drag, setDrag] = useState(null);
   const [blocks, setBlocks] = useState(null);
+  const [requiresPrereq, setRequiresPrereq] = useState(true);  // #4 sequential blocks toggle
   const [published, setPublished] = useState(null);   // {code} after publishing
 
   // Resume an existing draft: load its detail + blocks and jump to the furthest stage.
@@ -59,6 +60,7 @@ export default function GeracaoPage() {
         const tops = (d.topics || []).map((x) => x.title);
         setObjectives(objs);
         setTopics(tops);
+        if (typeof d.requires_prerequisite === "boolean") setRequiresPrereq(d.requires_prerequisite);
         let blks = null;
         try {
           const res = await api.getPathBlocks(resumeId);
@@ -249,6 +251,19 @@ export default function GeracaoPage() {
                         <Button variant="ghost" onClick={() => navigate(`/editor/${b.block_id}`)}>Editar ✎</Button>
                       </div>
                     ))}
+                    <label style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 6, padding: "12px 14px", border: `1px solid ${t.line}`, borderRadius: 10, cursor: "pointer", background: t.surfaceAlt }}>
+                      <input type="checkbox" checked={requiresPrereq}
+                        onChange={async (e) => {
+                          const v = e.target.checked; setRequiresPrereq(v);
+                          try { await api.setPrerequisite(pathId, v); flash("ok", v ? "Blocos em sequência (com pré-requisito)." : "Blocos liberados em qualquer ordem."); }
+                          catch { setRequiresPrereq(!v); flash("warn", "Não foi possível salvar a preferência."); }
+                        }}
+                        style={{ width: 18, height: 18, cursor: "pointer" }} />
+                      <div>
+                        <div style={{ fontSize: 14.5, fontWeight: 600 }}>Exigir pré-requisito (sequência)</div>
+                        <div style={{ fontSize: 12.5, color: t.muted }}>O aluno só abre um bloco após concluir o anterior. Desligue para liberar todos.</div>
+                      </div>
+                    </label>
                   </div>
                 )}
             </>

@@ -11,7 +11,12 @@ export default function BlocosPage() {
   const navigate = useNavigate();
   const user = currentUser() || {};
   const [data, setData] = useState(null);
-  useEffect(() => { api.getPathBlocks(pathId).then(setData).catch(() => setData({ blocks: [] })); }, [pathId]);
+  // Per-learner blocks with status + sequential lock (#4); falls back to the path list.
+  useEffect(() => {
+    api.getEnrollmentBlocks(enrollmentId)
+      .then(setData)
+      .catch(() => api.getPathBlocks(pathId).then(setData).catch(() => setData({ blocks: [] })));
+  }, [enrollmentId, pathId]);
 
   return (
     <div style={{ minHeight: "100vh", background: t.bg, fontFamily: FONT, color: t.text }}>
@@ -31,17 +36,35 @@ export default function BlocosPage() {
           : data.blocks.length === 0 ? <Card style={{ padding: 40, textAlign: "center", color: t.muted }}>Esta trilha ainda não tem blocos.</Card>
             : (
               <div style={{ display: "grid", gap: 12 }}>
-                {data.blocks.map((b, i) => (
-                  <Card key={b.id} style={{ padding: "16px 18px", display: "flex", alignItems: "center", gap: 14, cursor: "pointer" }}
-                    onClick={() => navigate(`/bloco/${enrollmentId}/${b.id}`)}>
-                    <span style={{ width: 32, height: 32, borderRadius: 9, background: t.blueSoft, color: t.blueBtn, display: "grid", placeItems: "center", fontWeight: 700, flex: "0 0 32px" }}>{i + 1}</span>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: 16.5, fontWeight: 600 }}>{b.title}</div>
-                      <div style={{ fontSize: 13, color: t.muted, marginTop: 2 }}>{(b.slides || []).length} etapas</div>
-                    </div>
-                    <span style={{ color: t.blueBtn }}><Icon d={<path d="m9 6 6 6-6 6" />} /></span>
-                  </Card>
-                ))}
+                {data.blocks.map((b, i) => {
+                  const locked = !!b.locked;
+                  const done = !!b.done;
+                  const steps = b.stages != null ? b.stages : (b.slides || []).length;
+                  return (
+                    <Card key={b.id}
+                      style={{ padding: "16px 18px", display: "flex", alignItems: "center", gap: 14,
+                        cursor: locked ? "not-allowed" : "pointer", opacity: locked ? 0.6 : 1 }}
+                      onClick={() => { if (!locked) navigate(`/bloco/${enrollmentId}/${b.id}`); }}>
+                      <span style={{ width: 32, height: 32, borderRadius: 9,
+                        background: done ? t.ok[0] : locked ? t.surfaceAlt : t.blueSoft,
+                        color: done ? t.ok[1] : locked ? t.muted : t.blueBtn,
+                        display: "grid", placeItems: "center", fontWeight: 700, flex: "0 0 32px" }}>
+                        {done ? "✓" : i + 1}
+                      </span>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 16.5, fontWeight: 600 }}>{b.title}</div>
+                        <div style={{ fontSize: 13, color: t.muted, marginTop: 2 }}>
+                          {locked ? "🔒 Conclua o bloco anterior" : done ? "Concluído" : `${steps} etapas`}
+                        </div>
+                      </div>
+                      <span style={{ color: locked ? t.muted : t.blueBtn }}>
+                        {locked
+                          ? <Icon d={<path d="M6 10V7a6 6 0 1 1 12 0v3M5 10h14v10H5z" />} />
+                          : <Icon d={<path d="m9 6 6 6-6 6" />} />}
+                      </span>
+                    </Card>
+                  );
+                })}
               </div>
             )}
       </div>

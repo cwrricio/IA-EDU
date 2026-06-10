@@ -102,11 +102,20 @@ def discard_path(path_id: int):
     return {"deleted": True}
 
 
+def set_requires_prerequisite(path_id: int, enabled: bool):
+    """Toggle whether the Path's Blocks must be done in order (#4). Educator-controlled."""
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE learning_paths SET requires_prerequisite=:v WHERE id=:p"),
+                     {"v": bool(enabled), "p": path_id})
+    return {"requires_prerequisite": bool(enabled)}
+
+
 def get_path_detail(path_id: int):
     """Draft/working detail for the authoring wizard: title, status, objectives, topics."""
     with engine.connect() as conn:
         path = conn.execute(text(
-            "SELECT id, title, status FROM learning_paths WHERE id=:p"), {"p": path_id}).mappings().first()
+            "SELECT id, title, status, requires_prerequisite FROM learning_paths WHERE id=:p"),
+            {"p": path_id}).mappings().first()
         if not path:
             return None
         objectives = [r[0] for r in conn.execute(text(
@@ -114,6 +123,7 @@ def get_path_detail(path_id: int):
         topics = conn.execute(text(
             "SELECT id, title, depth FROM summary_topics WHERE learning_path_id=:p ORDER BY sort_order"), {"p": path_id}).mappings().all()
     return {"id": path["id"], "title": path["title"], "status": path["status"],
+            "requires_prerequisite": bool(path["requires_prerequisite"]),
             "objectives": objectives, "topics": [dict(t) for t in topics]}
 
 

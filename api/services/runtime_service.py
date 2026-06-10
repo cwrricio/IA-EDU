@@ -73,6 +73,68 @@ def _snapshot_to_stages(snap):
     return stages
 
 
+_DONE_STATES = ("passed", "skipped_alta", "completed")
+
+
+def list_blocks_for_learner(enrollment_id):
+    """Blocks of the enrollment's Path with per-Learner status + sequential lock (#4). A
+    block is 'done' when its run state is passed/skipped_alta/completed. When the Path
+    requires prerequisites, a block stays locked until the previous block is done. None if
+    the enrollment is unknown."""
+    with engine.connect() as conn:
+        path = conn.execute(text(
+            """SELECT lp.id, lp.title, lp.requires_prerequisite FROM enrollments e
+               JOIN classes cl ON cl.id = e.class_id
+               JOIN learning_paths lp ON lp.id = cl.learning_path_id WHERE e.id=:e"""),
+            {"e": enrollment_id}).mappings().first()
+        if not path:
+            return None
+        blocks = conn.execute(text(
+            "SELECT id, sort_order, title FROM blocks WHERE learning_path_id=:p ORDER BY sort_order"),
+            {"p": path["id"]}).mappings().all()
+        states = dict(conn.execute(text(
+            "SELECT block_id, state FROM block_run_states WHERE enrollment_id=:e"),
+            {"e": enrollment_id}).all())
+        counts = dict(conn.execute(text(
+            "SELECT block_id, count(*) FROM slides WHERE block_id IN "
+            "(SELECT id FROM blocks WHERE learning_path_id=:p) GROUP BY block_id"),
+            {"p": path["id"]}).all())
+        requires = bool(path["requires_prerequisite"])
+        out, prev_done = [], True
+        for b in blocks:
+            st = states.get(b["id"]) or "not_started"
+            done = st in _DONE_STATES
+            out.append({"id": b["id"], "sort_order": b["sort_order"], "title": b["title"],
+                        "stages": int(counts.get(b["id"], 0)), "state": st, "done": done,
+                        "locked": requires and not prev_done})
+            prev_done = done
+    return {"path_id": path["id"], "path_title": path["title"],
+            "requires_prerequisite": requires, "blocks": out}
+
+
+def block_locked(enrollment_id, block_id):
+    """True if the Path requires prerequisites and the immediately previous block (by
+    sort_order) is not yet done (#4)."""
+    with engine.connect() as conn:
+        row = conn.execute(text(
+            """SELECT lp.requires_prerequisite FROM blocks b
+               JOIN learning_paths lp ON lp.id = b.learning_path_id WHERE b.id=:b"""),
+            {"b": block_id}).mappings().first()
+        if not row or not row["requires_prerequisite"]:
+            return False
+        prev = conn.execute(text(
+            """SELECT b2.id FROM blocks b1
+               JOIN blocks b2 ON b2.learning_path_id = b1.learning_path_id
+                              AND b2.sort_order < b1.sort_order
+               WHERE b1.id=:b ORDER BY b2.sort_order DESC LIMIT 1"""), {"b": block_id}).scalar()
+        if prev is None:
+            return False  # first block is always open
+        st = conn.execute(text(
+            "SELECT state FROM block_run_states WHERE enrollment_id=:e AND block_id=:b"),
+            {"e": enrollment_id, "b": prev}).scalar()
+        return st not in _DONE_STATES
+
+
 def submit_diagnostic(enrollment_id, block_id, selected):
     """Score the Block's Diagnostic, band the Profile, persist it + the run state,
     and return the route (ADR-0004/0010)."""

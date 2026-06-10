@@ -186,6 +186,51 @@ def test_prior_artifact_returns_latest_snapshot(scenario):
     assert art["conteudo"][0]["titulo"] == "SNAP"
 
 
+# --- #4 sequential blocks + prerequisite toggle ---
+
+def _add_block(path_id, order, title="B2"):
+    with engine.begin() as conn:
+        return conn.execute(text(
+            "INSERT INTO blocks (learning_path_id, sort_order, title) VALUES (:p,:o,:t) RETURNING id"),
+            {"p": path_id, "o": order, "t": title}).scalar()
+
+
+def _set_state(enrollment_id, block_id, state):
+    with engine.begin() as conn:
+        conn.execute(text(
+            "INSERT INTO block_run_states (enrollment_id, block_id, state) VALUES (:e,:b,:s) "
+            "ON CONFLICT (enrollment_id, block_id) DO UPDATE SET state=:s"),
+            {"e": enrollment_id, "b": block_id, "s": state})
+
+
+def test_second_block_locked_until_first_done(scenario):
+    from services.runtime_service import list_blocks_for_learner, block_locked
+    b2 = _add_block(scenario["path"], 1)
+    listing = list_blocks_for_learner(scenario["enrollment"])
+    second = next(b for b in listing["blocks"] if b["id"] == b2)
+    assert second["locked"] is True
+    assert block_locked(scenario["enrollment"], b2) is True
+
+    _set_state(scenario["enrollment"], scenario["block"], "passed")  # finish block 1
+    assert block_locked(scenario["enrollment"], b2) is False
+    listing2 = list_blocks_for_learner(scenario["enrollment"])
+    assert next(b for b in listing2["blocks"] if b["id"] == b2)["locked"] is False
+
+
+def test_prerequisite_toggle_off_unlocks_all(scenario):
+    from services.runtime_service import block_locked
+    from services.authoring_service import set_requires_prerequisite
+    b2 = _add_block(scenario["path"], 1)
+    assert block_locked(scenario["enrollment"], b2) is True
+    set_requires_prerequisite(scenario["path"], False)
+    assert block_locked(scenario["enrollment"], b2) is False
+
+
+def test_first_block_never_locked(scenario):
+    from services.runtime_service import block_locked
+    assert block_locked(scenario["enrollment"], scenario["block"]) is False
+
+
 def test_enforce_sanfona_never_drops_prior_laminas():
     """The accordion invariant: a regenerated block with fewer pages keeps the prior ones."""
     from services.authoring_agent import AuthoringAgent

@@ -116,6 +116,13 @@ async def save_topics(path_id: int, data: dict = Body(...), user: dict = Depends
     return authoring_service.save_topics(path_id, data.get("topics") or [])
 
 
+@router.put("/paths/{path_id}/prerequisite")
+async def set_prerequisite(path_id: int, data: dict = Body(...), user: dict = Depends(require_role("educator"))):
+    """Toggle sequential block unlocking for this Path (#4). Owner-only."""
+    _require_path_owner(path_id, user)
+    return authoring_service.set_requires_prerequisite(path_id, bool(data.get("enabled")))
+
+
 @router.post("/paths/{path_id}/publish")
 async def publish_path(path_id: int, user: dict = Depends(require_role("educator"))):
     _require_path_owner(path_id, user)

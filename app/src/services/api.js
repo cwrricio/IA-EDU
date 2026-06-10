@@ -422,6 +422,10 @@ const api = {
 
   // --- runtime (#10/#11/#12): the learner plays a Block ---
   getPathBlocks: async (pathId) => (await axios.get(`${API_URL}/paths/${pathId}/blocks`)).data,
+  getEnrollmentBlocks: async (enrollmentId) =>
+    (await axios.get(`${API_URL}/enrollments/${enrollmentId}/blocks`)).data,
+  setPrerequisite: async (pathId, enabled) =>
+    (await axios.put(`${API_URL}/paths/${pathId}/prerequisite`, { enabled })).data,
   getBlock: async (enrollmentId, blockId) =>
     (await axios.get(`${API_URL}/enrollments/${enrollmentId}/blocks/${blockId}`)).data,
   submitDiagnostic: async (enrollmentId, blockId, selected) =>

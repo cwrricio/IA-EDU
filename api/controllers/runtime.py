@@ -63,10 +63,22 @@ def get_regenerator():
     return _regen
 
 
+@router.get("/enrollments/{enrollment_id}/blocks")
+async def list_blocks(enrollment_id: int, user: dict = Depends(require_role("learner"))):
+    """The Path's Blocks for the enrolled Learner, with per-block status + sequential lock (#4)."""
+    _require_enrollment_owner(enrollment_id, user)
+    data = runtime_service.list_blocks_for_learner(enrollment_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Matrícula não encontrada")
+    return data
+
+
 @router.get("/enrollments/{enrollment_id}/blocks/{block_id}")
 async def get_block(enrollment_id: int, block_id: int, user: dict = Depends(require_role("learner"))):
     """The playable Block for the enrolled Learner: stages + run state, no answer keys."""
     _require_enrollment_owner(enrollment_id, user)
+    if runtime_service.block_locked(enrollment_id, block_id):
+        raise HTTPException(status_code=403, detail="Conclua o bloco anterior para liberar este.")
     view = runtime_service.get_block_for_learner(enrollment_id, block_id)
     if view is None:
         raise HTTPException(status_code=404, detail="Bloco não encontrado")
