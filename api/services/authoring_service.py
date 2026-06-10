@@ -130,11 +130,12 @@ def get_block_slides(block_id: int):
             """SELECT id, sort_order, stage_type, title, body, bullets, layout
                FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
 
-        from services.image_service import images_for_slide
+        from services import image_service
         out = []
         for s in slides:
             slide = dict(s)
-            slide["images"] = images_for_slide(conn, s["id"])
+            slide["images"] = image_service.images_for_slide(conn, s["id"])
+            slide["layout"] = image_service.hydrate_layout_urls(conn, slide.get("layout"))
             quiz = conn.execute(text(
                 "SELECT id, kind FROM quizzes WHERE slide_id=:s"), {"s": s["id"]}).mappings().first()
             if quiz:
@@ -253,9 +254,40 @@ def create_path(educator_id: int, title: str, objectives=None, topics=None, sour
             "topics_created": len(topics or []), "objectives_created": len(objectives or [])}
 
 
-async def generate_path_blocks(path_id: int, llm, context: str = "", limit: int = None):
+async def _illustrate_blocks(path_id: int, results, generated, image_gen=None):
+    """Best-effort: one AI illustration per Block on the Educator's key (#3/ADR-0011),
+    attached to the Block's problematização slide — only when the Educator enabled image
+    generation. Failures never abort authoring; `image_gen` is injected in tests."""
+    from services import keys_service, image_service
+
+    with engine.connect() as conn:
+        educator_id = conn.execute(text(
+            "SELECT c.created_by FROM learning_paths lp JOIN courses c ON c.id=lp.course_id WHERE lp.id=:p"),
+            {"p": path_id}).scalar()
+    if not educator_id or not keys_service.get_image_prefs(educator_id):
+        return
+    gen = image_gen or image_service.generate_image_bytes
+    for r, (topic, block_json) in zip(results, generated):
+        try:
+            prob = block_json.get("problematizacao") or {}
+            label = prob.get("titulo") or topic["title"]
+            with engine.connect() as conn:
+                slide_id = conn.execute(text(
+                    "SELECT id FROM slides WHERE block_id=:b ORDER BY sort_order LIMIT 1"),
+                    {"b": r["block_id"]}).scalar()
+            raw, ct = await gen(
+                f"Ilustração didática, estilo flat moderno, sem texto, para: {label}", educator_id)
+            image_service.attach_image(slide_id, raw, label, educator_id=educator_id,
+                                       content_type=ct, ai_generated=True)
+            r["image"] = True
+        except Exception:
+            r["image"] = False
+
+
+async def generate_path_blocks(path_id: int, llm, context: str = "", limit: int = None, image_gen=None):
     """Regenerate Blocks of a Path from its Summary topics. Replaces existing blocks.
-    `limit` caps how many topics are generated (preview / cheaper test)."""
+    `limit` caps how many topics are generated (preview / cheaper test). When the Educator
+    enabled image generation, also attaches one AI illustration per Block (#3)."""
     with engine.connect() as conn:
         topics = conn.execute(
             text("SELECT id, title FROM summary_topics WHERE learning_path_id=:p ORDER BY sort_order"),
@@ -291,4 +323,5 @@ async def generate_path_blocks(path_id: int, llm, context: str = "", limit: int 
             block_id, n_slides = persist_block(conn, path_id, i, topic["id"], topic["title"], block_json)
             results.append({"block_id": block_id, "title": topic["title"], "slides": n_slides})
 
+    await _illustrate_blocks(path_id, results, generated, image_gen)
     return {"path_id": path_id, "blocks_created": len(results), "blocks": results}

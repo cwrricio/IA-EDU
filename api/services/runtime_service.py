@@ -149,13 +149,17 @@ def get_block_for_learner(enrollment_id, block_id):
 
         # If a regeneration is active, serve the latest snapshot (re-taught content +
         # its own evaluative) instead of the Base Version (#11/#12). Keys stay stripped.
+        from services import image_service
         snap = _latest_snapshot(conn, enrollment_id, block_id)
         if snap is not None:
+            stages = _snapshot_to_stages(snap)
+            for st in stages:  # snapshot images carry expiring presigned URLs — re-sign (#3)
+                image_service.hydrate_image_list(conn, st.get("images"))
             return {
                 "block": dict(block),
                 "state": state or "not_started",
                 "profile": dict(profile) if profile else None,
-                "stages": _snapshot_to_stages(snap),
+                "stages": stages,
                 "regenerated": True,
             }
 
@@ -163,12 +167,12 @@ def get_block_for_learner(enrollment_id, block_id):
             """SELECT id, sort_order, stage_type, title, body, bullets, layout
                FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
 
-        from services.image_service import images_for_slide
         stages = []
         for s in slides:
             stage = {"sort_order": s["sort_order"], "stage_type": s["stage_type"],
                      "title": s["title"], "body": s["body"], "bullets": s["bullets"],
-                     "layout": s["layout"], "images": images_for_slide(conn, s["id"]), "quiz": None}
+                     "layout": image_service.hydrate_layout_urls(conn, s["layout"]),
+                     "images": image_service.images_for_slide(conn, s["id"]), "quiz": None}
             quiz = conn.execute(text(
                 "SELECT id, kind FROM quizzes WHERE slide_id = :s"), {"s": s["id"]}).mappings().first()
             if quiz:

@@ -151,6 +151,100 @@ def test_regen_image_policy_on_generates(scenario):
     assert row["ai_generated"] is True and row["created_by"] == scenario["educator"]
 
 
+# --- #3: layout image URLs are re-signed on read (presigned URLs expire) ---
+
+def _first_slide_id(scenario):
+    with engine.connect() as c:
+        return c.execute(text("SELECT id FROM slides WHERE block_id=:b ORDER BY sort_order LIMIT 1"),
+                         {"b": scenario["block"]}).scalar()
+
+
+def test_editor_layout_image_url_resigned_on_read(scenario):
+    """An editor-uploaded image referenced in layout JSON gets a fresh URL on read (#3)."""
+    from services import image_service
+    from services.authoring_service import save_block_slides
+    up = image_service.store_image(b"\x89PNG", "manual", educator_id=scenario["educator"], ai_generated=False)
+    slide_id = _first_slide_id(scenario)
+    layout = {"version": 1, "background": "#fff", "elements": [
+        {"id": "e1", "type": "image", "x": 0, "y": 0, "w": 100, "h": 100, "url": "", "image_id": up["image_id"]}]}
+    save_block_slides(scenario["block"], [{"id": slide_id, "layout": layout}])
+    got = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    slide = next(s for s in got["slides"] if s["id"] == slide_id)
+    el = next(e for e in slide["layout"]["elements"] if e.get("type") == "image")
+    assert el["url"]  # re-signed (was empty in stored JSON)
+
+
+def test_learner_layout_image_url_resigned_on_read(scenario):
+    """The learner view also re-signs layout image URLs so manual images show (#3)."""
+    from services import image_service
+    from services.authoring_service import save_block_slides
+    from services.runtime_service import get_block_for_learner
+    up = image_service.store_image(b"\x89PNG", "manual", educator_id=scenario["educator"], ai_generated=False)
+    slide_id = _first_slide_id(scenario)
+    save_block_slides(scenario["block"], [{"id": slide_id, "layout": {"elements": [
+        {"id": "e1", "type": "image", "url": "", "image_id": up["image_id"]}]}}])
+    view = get_block_for_learner(scenario["enrollment"], scenario["block"])
+    stage = next(s for s in view["stages"] if (s.get("layout") or {}).get("elements"))
+    el = next(e for e in stage["layout"]["elements"] if e.get("type") == "image")
+    assert el["url"]
+
+
+# --- #3: AI image generation during block authoring (educator policy ON) ---
+
+class _FakeAuthoringLLM:
+    async def generate_block(self, title, objs, ctx):
+        return {
+            "problematizacao": {"titulo": "Situação X", "conteudo": "c"},
+            "objetivos": {"titulo": "Objetivos", "objetivos": ["a"]},
+            "diagnostico": {"titulo": "D", "perguntas": [{"pergunta": "q", "alternativas": ["a", "b"], "resposta": 0}]},
+            "conteudo": [{"titulo": "C1", "paragrafo": "p"}],
+            "block_recap": {"titulo": "R", "conteudo": "r"},
+            "avaliativo": {"titulo": "A", "perguntas": [{"pergunta": "q", "alternativas": ["a", "b"], "resposta": 0}]},
+            "block_summary": {"titulo": "S", "conteudo": "s"},
+        }
+
+
+def test_generate_blocks_attaches_ai_image_when_policy_on(scenario):
+    import asyncio
+    from services import authoring_service, keys_service
+    keys_service.set_image_prefs(scenario["educator"], True)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO summary_topics (learning_path_id, sort_order, title) VALUES (:p,0,'Tópico X')"),
+                  {"p": scenario["path"]})
+    calls = {"n": 0}
+
+    async def fake_img(prompt, eid):
+        calls["n"] += 1
+        return b"\x89PNG", "image/png"
+
+    res = asyncio.run(authoring_service.generate_path_blocks(
+        scenario["path"], _FakeAuthoringLLM(), image_gen=fake_img))
+    assert res["blocks_created"] == 1
+    assert calls["n"] == 1  # one illustration generated
+    with engine.connect() as c:
+        cnt = c.execute(text("SELECT count(*) FROM images WHERE created_by=:u AND ai_generated=true"),
+                        {"u": scenario["educator"]}).scalar()
+    assert cnt >= 1
+
+
+def test_generate_blocks_skips_images_when_policy_off(scenario):
+    import asyncio
+    from services import authoring_service, keys_service
+    keys_service.set_image_prefs(scenario["educator"], False)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO summary_topics (learning_path_id, sort_order, title) VALUES (:p,0,'Tópico Y')"),
+                  {"p": scenario["path"]})
+    calls = {"n": 0}
+
+    async def fake_img(prompt, eid):
+        calls["n"] += 1
+        return b"x", "image/png"
+
+    asyncio.run(authoring_service.generate_path_blocks(
+        scenario["path"], _FakeAuthoringLLM(), image_gen=fake_img))
+    assert calls["n"] == 0  # policy OFF -> no generation
+
+
 def test_regen_image_policy_off_reuses_base_and_generates_none(scenario):
     """Pref OFF (default) -> reuse Base Version refs, generate nothing."""
     import asyncio

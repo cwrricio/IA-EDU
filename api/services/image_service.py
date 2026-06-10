@@ -75,6 +75,36 @@ async def apply_regen_image_policy(block: dict, block_id: int, educator_id: int,
     return block
 
 
+def resign(conn, image_id: int) -> str | None:
+    """A fresh presigned URL for an image by id (presigned URLs expire — re-sign on read)."""
+    ref = conn.execute(text("SELECT storage_ref FROM images WHERE id=:i"), {"i": image_id}).scalar()
+    return storage_service.presigned_url(ref) if ref else None
+
+
+def hydrate_layout_urls(conn, layout):
+    """Re-sign image-element URLs in a slide `layout` from their image_id. The editor bakes
+    a presigned URL into the layout JSON, and presigned URLs expire (1h, #3) — so refresh
+    them on every read instead of trusting the stored URL. Mutates and returns the layout."""
+    if not isinstance(layout, dict):
+        return layout
+    for el in layout.get("elements") or []:
+        if isinstance(el, dict) and el.get("type") == "image" and el.get("image_id"):
+            url = resign(conn, el["image_id"])
+            if url:
+                el["url"] = url
+    return layout
+
+
+def hydrate_image_list(conn, images):
+    """Re-sign each {image_id, url, ...} in a list (snapshot images carry expiring URLs)."""
+    for im in images or []:
+        if isinstance(im, dict) and im.get("image_id"):
+            url = resign(conn, im["image_id"])
+            if url:
+                im["url"] = url
+    return images
+
+
 def images_for_slide(conn, slide_id: int) -> list[dict]:
     """Attached images (with presigned URLs) for a slide. Takes an open connection."""
     rows = conn.execute(text(
