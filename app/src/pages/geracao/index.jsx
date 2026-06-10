@@ -58,6 +58,7 @@ export default function GeracaoPage() {
   const [drag, setDrag] = useState(null);
   const [blocks, setBlocks] = useState(null);
   const [requiresPrereq, setRequiresPrereq] = useState(true);  // #4 sequential blocks toggle
+  const [allowBlank, setAllowBlank] = useState(true);          // #20 allow blank answers
   const [published, setPublished] = useState(null);   // {code} after publishing
   const [uploading, setUploading] = useState(false);  // PDF analysis in flight (#2 loader)
   const [dropFile, setDropFile] = useState(false);    // file drag-over the upload area (#1)
@@ -75,6 +76,7 @@ export default function GeracaoPage() {
         setObjectives(objs);
         setTopics(tops);
         if (typeof d.requires_prerequisite === "boolean") setRequiresPrereq(d.requires_prerequisite);
+        if (typeof d.allow_blank_answers === "boolean") setAllowBlank(d.allow_blank_answers);
         let blks = null;
         try {
           const res = await api.getPathBlocks(resumeId);
@@ -314,6 +316,19 @@ export default function GeracaoPage() {
                       <div>
                         <div style={{ fontSize: 14.5, fontWeight: 600 }}>Exigir pré-requisito (sequência)</div>
                         <div style={{ fontSize: 12.5, color: t.muted }}>O aluno só abre um bloco após concluir o anterior. Desligue para liberar todos.</div>
+                      </div>
+                    </label>
+                    <label style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", border: `1px solid ${t.line}`, borderRadius: 10, cursor: "pointer", background: t.surfaceAlt }}>
+                      <input type="checkbox" checked={allowBlank}
+                        onChange={async (e) => {
+                          const v = e.target.checked; setAllowBlank(v);
+                          try { await api.setBlankPolicy(pathId, v); flash("ok", v ? "Respostas em branco permitidas." : "Todas as questões obrigatórias."); }
+                          catch { setAllowBlank(!v); flash("warn", "Não foi possível salvar a preferência."); }
+                        }}
+                        style={{ width: 18, height: 18, cursor: "pointer" }} />
+                      <div>
+                        <div style={{ fontSize: 14.5, fontWeight: 600 }}>Permitir respostas em branco</div>
+                        <div style={{ fontSize: 12.5, color: t.muted }}>Se desligado, o aluno precisa responder todas as questões para enviar. Em branco contam separadamente no painel.</div>
                       </div>
                     </label>
                   </div>

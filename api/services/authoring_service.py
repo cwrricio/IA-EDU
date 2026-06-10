@@ -123,11 +123,19 @@ def set_requires_prerequisite(path_id: int, enabled: bool):
     return {"requires_prerequisite": bool(enabled)}
 
 
+def set_allow_blank_answers(path_id: int, enabled: bool):
+    """Toggle whether learners may leave quiz questions blank (#20). Educator-controlled."""
+    with engine.begin() as conn:
+        conn.execute(text("UPDATE learning_paths SET allow_blank_answers=:v WHERE id=:p"),
+                     {"v": bool(enabled), "p": path_id})
+    return {"allow_blank_answers": bool(enabled)}
+
+
 def get_path_detail(path_id: int):
     """Draft/working detail for the authoring wizard: title, status, objectives, topics."""
     with engine.connect() as conn:
         path = conn.execute(text(
-            "SELECT id, title, status, requires_prerequisite FROM learning_paths WHERE id=:p"),
+            "SELECT id, title, status, requires_prerequisite, allow_blank_answers FROM learning_paths WHERE id=:p"),
             {"p": path_id}).mappings().first()
         if not path:
             return None
@@ -137,6 +145,7 @@ def get_path_detail(path_id: int):
             "SELECT id, title, depth FROM summary_topics WHERE learning_path_id=:p ORDER BY sort_order"), {"p": path_id}).mappings().all()
     return {"id": path["id"], "title": path["title"], "status": path["status"],
             "requires_prerequisite": bool(path["requires_prerequisite"]),
+            "allow_blank_answers": bool(path["allow_blank_answers"]),
             "objectives": objectives, "topics": [dict(t) for t in topics]}
 
 

@@ -47,6 +47,64 @@ def learner_performance(learner_id: int) -> dict:
         return {"trails": trails, "totals": totals}
 
 
+def path_owner(path_id: int):
+    """The educator who owns this Path (for the drill-down ownership check)."""
+    with engine.connect() as c:
+        return c.execute(text(
+            "SELECT c.created_by FROM learning_paths lp JOIN courses c ON c.id=lp.course_id WHERE lp.id=:p"),
+            {"p": path_id}).scalar()
+
+
+def path_attempt_detail(path_id: int) -> dict:
+    """Per-learner, per-block detail for one Path (#15/#21): every evaluative Attempt with
+    its per-question breakdown — what was marked, and whether it was correct / incorrect /
+    blank. Deterministic read (no LLM). Powers the Monitorar trail drill-down."""
+    with engine.connect() as c:
+        path = c.execute(text("SELECT title FROM learning_paths WHERE id=:p"), {"p": path_id}).mappings().first()
+        rows = c.execute(text("""
+            SELECT u.id AS learner_id, u.email,
+                   b.id AS block_id, b.title AS block_title, b.sort_order,
+                   a.cycle_number, a.evaluative_score, a.passed, a.answers, a.answer_key
+            FROM enrollments e
+            JOIN classes cl ON cl.id = e.class_id
+            JOIN users u ON u.id = e.learner_id
+            JOIN blocks b ON b.learning_path_id = cl.learning_path_id
+            JOIN attempts a ON a.enrollment_id = e.id AND a.block_id = b.id
+            WHERE cl.learning_path_id = :p AND a.answers IS NOT NULL
+            ORDER BY u.email, b.sort_order, a.cycle_number
+        """), {"p": path_id}).mappings().fetchall()
+
+    learners = {}
+    for r in rows:
+        answers = r["answers"] or []
+        key = r["answer_key"] or []
+        questions, correct, incorrect, blank = [], 0, 0, 0
+        for i, k in enumerate(key):
+            sel = answers[i] if i < len(answers) else None
+            if sel is None:
+                status = "blank"; blank += 1
+            elif sel == k:
+                status = "correct"; correct += 1
+            else:
+                status = "incorrect"; incorrect += 1
+            questions.append({"index": i, "selected": sel, "correct": k, "status": status})
+        attempt = {"cycle": r["cycle_number"], "score": float(r["evaluative_score"] or 0),
+                   "passed": bool(r["passed"]), "correct": correct, "incorrect": incorrect,
+                   "blank": blank, "total": len(key), "questions": questions}
+
+        lr = learners.setdefault(r["learner_id"], {"learner_id": r["learner_id"], "email": r["email"], "blocks": {}})
+        blk = lr["blocks"].setdefault(r["block_id"], {"block_id": r["block_id"], "title": r["block_title"],
+                                                      "sort_order": r["sort_order"], "attempts": []})
+        blk["attempts"].append(attempt)
+
+    out = []
+    for lr in learners.values():
+        lr["blocks"] = sorted(lr["blocks"].values(), key=lambda b: b["sort_order"])
+        out.append(lr)
+    out.sort(key=lambda x: x["email"])
+    return {"path_id": path_id, "path_title": path["title"] if path else "", "learners": out}
+
+
 def class_stats(educator_id: int) -> dict:
     """Return analytics for all paths in classes the educator created."""
     with engine.connect() as c:

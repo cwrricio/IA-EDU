@@ -128,3 +128,26 @@ def test_class_stats_endpoint_requires_educator(scenario):
 
 def test_class_stats_endpoint_requires_auth():
     assert client.get("/api/my/class-stats").status_code == 401
+
+
+# --- #15/#21 trail drill-down: per-attempt, question-by-question breakdown ---
+
+def test_path_attempt_detail_breaks_down_questions(scenario):
+    from services.runtime_service import submit_diagnostic, submit_evaluative
+    from services.monitor_service import path_attempt_detail
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])  # dificuldade
+    # evaluative key is [0]*10: mark one correct, one wrong, one blank, rest correct
+    selected = [0, 1, None] + [0] * 7
+    submit_evaluative(scenario["enrollment"], scenario["block"], selected)
+    detail = path_attempt_detail(scenario["path"])
+    learner = next(l for l in detail["learners"] if l["learner_id"] == scenario["learner"])
+    att = learner["blocks"][0]["attempts"][-1]
+    assert att["correct"] == 8 and att["incorrect"] == 1 and att["blank"] == 1
+    assert att["questions"][2]["status"] == "blank"
+    assert att["questions"][1]["status"] == "incorrect"
+
+
+def test_path_detail_endpoint_requires_owner(scenario):
+    intruder = create_access_token({"id": 999999, "role": "educator", "email": "x@x"})
+    r = client.get(f"/api/my/paths/{scenario['path']}/detail", headers=_auth(intruder))
+    assert r.status_code == 403

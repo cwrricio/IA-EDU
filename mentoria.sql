@@ -105,6 +105,7 @@ CREATE TABLE learning_paths (
     description        TEXT,
     status             TEXT        NOT NULL DEFAULT 'draft',      -- draft | published | archived (Curation Gate / lifecycle)
     requires_prerequisite BOOLEAN  NOT NULL DEFAULT true,         -- #4: gate Block N behind Block N-1
+    allow_blank_answers   BOOLEAN  NOT NULL DEFAULT true,         -- #20: allow leaving quiz questions blank
     forked_from_path_id BIGINT     REFERENCES learning_paths(id), -- ADR-0006 lineage
     created_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -255,6 +256,8 @@ CREATE TABLE attempts (
     content_snapshot     JSONB,                       -- full served content; null for cycle 0 (refs Base)
     evaluative_score     NUMERIC(5,2),                -- null until the Evaluative is taken
     passed               BOOLEAN,
+    answers              JSONB,                       -- #21: learner's selected positions (null = blank), per question
+    answer_key           JSONB,                       -- #21: correct positions at submit time (for correct/incorrect/blank)
     paid_by_user_id      BIGINT      REFERENCES users(id),  -- ADR-0011 cost attribution (learner at runtime)
     created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (enrollment_id, block_id, cycle_number)

@@ -319,7 +319,7 @@ export default function BlockPlayer() {
       )}
 
       {phase === "diagnostic" && (diagnostic
-        ? <QuizPlayer questions={diagnostic.quiz.questions} onSubmit={submitDiagnostic} submitting={busy} label="Enviar diagnóstico" trail={trail} kicker="Diagnóstico" />
+        ? <QuizPlayer questions={diagnostic.quiz.questions} onSubmit={submitDiagnostic} submitting={busy} label="Enviar diagnóstico" trail={trail} kicker="Diagnóstico" allowBlank={view.allow_blank !== false} />
         : <Card style={{ padding: 30 }}>Este bloco não tem diagnóstico. <Button onClick={() => setPhase("content")} style={{ marginLeft: 12 }}>Ir ao conteúdo</Button></Card>)}
 
       {phase === "diag_result" && (() => {
@@ -361,7 +361,7 @@ export default function BlockPlayer() {
       )}
 
       {phase === "evaluative" && (evaluative
-        ? <QuizPlayer questions={evaluative.quiz.questions} onSubmit={submitEvaluative} submitting={busy} label="Enviar avaliação" trail={trail} kicker="Avaliação" />
+        ? <QuizPlayer questions={evaluative.quiz.questions} onSubmit={submitEvaluative} submitting={busy} label="Enviar avaliação" trail={trail} kicker="Avaliação" allowBlank={view.allow_blank !== false} />
         : <Card style={{ padding: 30 }}>Este bloco não tem avaliação.</Card>)}
 
       {phase === "result" && (

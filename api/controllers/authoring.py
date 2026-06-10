@@ -123,6 +123,13 @@ async def set_prerequisite(path_id: int, data: dict = Body(...), user: dict = De
     return authoring_service.set_requires_prerequisite(path_id, bool(data.get("enabled")))
 
 
+@router.put("/paths/{path_id}/blank-policy")
+async def set_blank_policy(path_id: int, data: dict = Body(...), user: dict = Depends(require_role("educator"))):
+    """Toggle whether learners may leave quiz questions blank (#20). Owner-only."""
+    _require_path_owner(path_id, user)
+    return authoring_service.set_allow_blank_answers(path_id, bool(data.get("enabled")))
+
+
 @router.post("/paths/{path_id}/publish")
 async def publish_path(path_id: int, user: dict = Depends(require_role("educator"))):
     _require_path_owner(path_id, user)

@@ -23,6 +23,16 @@ async def my_class_stats(user: dict = Depends(require_role("educator"))):
     return monitor_service.class_stats(user["id"])
 
 
+@router.get("/my/paths/{path_id}/detail")
+async def my_path_detail(path_id: int, user: dict = Depends(require_role("educator"))):
+    """Drill-down for one of the educator's Paths: per-learner, per-block, per-attempt,
+    question-by-question (correct/incorrect/blank) (#15/#21). Owner-only."""
+    from fastapi import HTTPException
+    if monitor_service.path_owner(path_id) != user["id"]:
+        raise HTTPException(status_code=403, detail="Você não é o dono desta trilha")
+    return monitor_service.path_attempt_detail(path_id)
+
+
 @router.post("/join")
 async def join_by_code(data: dict = Body(...), user: dict = Depends(require_role("learner"))):
     """Learner enrolls in a Trail by typing its access code (Kahoot-like)."""

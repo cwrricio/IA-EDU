@@ -184,6 +184,7 @@ def submit_diagnostic(enrollment_id, block_id, selected):
 def submit_evaluative(enrollment_id, block_id, selected):
     """Score the Block's Evaluative; record an Attempt; on pass -> passed, on fail ->
     regenerating (unbounded — ADR-0007/0009). Returns the outcome."""
+    import json as _json
     from services.runtime import score_quiz, evaluative_passed
 
     with engine.begin() as conn:
@@ -195,10 +196,13 @@ def submit_evaluative(enrollment_id, block_id, selected):
         cycle = conn.execute(text(
             "SELECT count(*) FROM attempts WHERE enrollment_id=:e AND block_id=:b"),
             {"e": enrollment_id, "b": block_id}).scalar()
+        # Persist the learner's per-question answers + key (#21) so the dashboard can show,
+        # attempt by attempt, what was marked (correct / incorrect / blank).
         conn.execute(text(
-            """INSERT INTO attempts (enrollment_id, block_id, cycle_number, evaluative_score, passed)
-               VALUES (:e,:b,:c,:score,:passed)"""),
-            {"e": enrollment_id, "b": block_id, "c": cycle, "score": score, "passed": passed})
+            """INSERT INTO attempts (enrollment_id, block_id, cycle_number, evaluative_score, passed, answers, answer_key)
+               VALUES (:e,:b,:c,:score,:passed, CAST(:ans AS JSONB), CAST(:key AS JSONB))"""),
+            {"e": enrollment_id, "b": block_id, "c": cycle, "score": score, "passed": passed,
+             "ans": _json.dumps(list(selected)), "key": _json.dumps(list(key))})
         state = transition("awaiting_evaluative", "evaluated", passed=passed)
         conn.execute(text(
             """INSERT INTO block_run_states (enrollment_id, block_id, state)
@@ -216,13 +220,15 @@ def get_block_for_learner(enrollment_id, block_id):
     None if the Block does not exist."""
     with engine.connect() as conn:
         block = conn.execute(text(
-            """SELECT b.id, b.title, b.description, lp.title AS path_title, c.title AS course_title
+            """SELECT b.id, b.title, b.description, lp.title AS path_title, c.title AS course_title,
+                      lp.allow_blank_answers
                FROM blocks b
                JOIN learning_paths lp ON lp.id = b.learning_path_id
                JOIN courses c ON c.id = lp.course_id
                WHERE b.id = :b"""), {"b": block_id}).mappings().first()
         if not block:
             return None
+        allow_blank = bool(block["allow_blank_answers"])
         state = conn.execute(text(
             "SELECT state FROM block_run_states WHERE enrollment_id=:e AND block_id=:b"),
             {"e": enrollment_id, "b": block_id}).scalar()
@@ -244,6 +250,7 @@ def get_block_for_learner(enrollment_id, block_id):
                 "profile": dict(profile) if profile else None,
                 "stages": stages,
                 "regenerated": True,
+                "allow_blank": allow_blank,
             }
 
         slides = conn.execute(text(
@@ -277,6 +284,7 @@ def get_block_for_learner(enrollment_id, block_id):
         "state": state or "not_started",
         "profile": dict(profile) if profile else None,
         "stages": stages,
+        "allow_blank": allow_blank,
     }
 
 

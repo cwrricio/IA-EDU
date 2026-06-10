@@ -426,6 +426,10 @@ const api = {
     (await axios.get(`${API_URL}/enrollments/${enrollmentId}/blocks`)).data,
   setPrerequisite: async (pathId, enabled) =>
     (await axios.put(`${API_URL}/paths/${pathId}/prerequisite`, { enabled })).data,
+  setBlankPolicy: async (pathId, enabled) =>
+    (await axios.put(`${API_URL}/paths/${pathId}/blank-policy`, { enabled })).data,
+  getPathAttemptDetail: async (pathId) =>
+    (await axios.get(`${API_URL}/my/paths/${pathId}/detail`)).data,
   getBlock: async (enrollmentId, blockId) =>
     (await axios.get(`${API_URL}/enrollments/${enrollmentId}/blocks/${blockId}`)).data,
   submitDiagnostic: async (enrollmentId, blockId, selected) =>
