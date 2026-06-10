@@ -90,7 +90,7 @@ function EducatorHome() {
   );
 }
 
-function JoinBox({ onJoined }) {
+export function JoinBox({ onJoined }) {
   const { t } = useTheme();
   const preset = new URLSearchParams(window.location.search).get("code") || "";
   const [code, setCode] = useState(preset.toUpperCase());
@@ -125,17 +125,40 @@ function LearnerHome() {
   const navigate = useNavigate();
   const user = currentUser() || {};
   const [items, setItems] = useState(null);
-  const load = () => api.getMyEnrollments().then(setItems).catch(() => setItems([]));
+  const [perf, setPerf] = useState(null);
+  const load = () => {
+    api.getMyEnrollments().then(setItems).catch(() => setItems([]));
+    api.getPerformance().then(setPerf).catch(() => setPerf(null));
+  };
   useEffect(() => { load(); }, []);
 
   const onJoined = (r) => { load(); if (r?.enrollment_id && r?.path_id) navigate(`/trilha/${r.enrollment_id}/${r.path_id}`); };
-  const featured = items && items.length ? items[items.length - 1] : null;
+
+  // Pick the trail to feature: the first one still in progress (not all blocks passed).
+  const perfByPath = Object.fromEntries((perf?.trails || []).map((x) => [x.path_id, x]));
+  const inProgress = (items || []).filter((p) => {
+    const tr = perfByPath[p.path_id];
+    return !tr || tr.blocks_total === 0 || tr.blocks_passed < tr.blocks_total;
+  });
+  const featured = inProgress[0] || (items && items.length ? items[items.length - 1] : null);
+  const featuredPerf = featured ? perfByPath[featured.path_id] : null;
+
+  const totals = perf?.totals || { blocks: 0, passed: 0 };
+  const pct = totals.blocks ? Math.round((totals.passed / totals.blocks) * 100) : 0;
+  const completedTrails = (perf?.trails || []).filter((x) => x.blocks_total > 0 && x.blocks_passed === x.blocks_total).length;
 
   return (
     <LearnerShell active="Início">
       <div style={{ padding: "24px 40px 48px" }}>
         <h1 style={{ fontSize: 26, fontWeight: 700, margin: "0 0 6px" }}>Olá, {user.username || "aluno"} 👋</h1>
         <p style={{ color: t.muted, fontSize: 15, margin: "0 0 24px" }}>Continue aprendendo ou entre em uma nova trilha.</p>
+
+        {/* progress summary — distinguishes the dashboard from the plain trail list */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 16, marginBottom: 26 }}>
+          <StatCard icon={ICONS.trail} label="Trilhas em andamento" value={inProgress.length} />
+          <StatCard icon={ICONS.chart} label="Blocos concluídos" value={`${totals.passed}/${totals.blocks}`} />
+          <StatCard icon={ICONS.user} label="Trilhas concluídas" value={completedTrails} accent={completedTrails ? "#1f9d6b" : null} />
+        </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 18, marginBottom: 28 }}>
           {featured ? (
@@ -144,6 +167,14 @@ function LearnerHome() {
                 <div style={{ fontSize: 12.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", color: t.blueBtn }}>Continuar aprendendo</div>
                 <h2 style={{ fontSize: 22, fontWeight: 700, margin: "8px 0 4px" }}>{featured.title}</h2>
                 <div style={{ color: t.muted, fontSize: 14 }}>{featured.course_title} · {featured.block_count} blocos</div>
+                {featuredPerf && featuredPerf.blocks_total > 0 && (
+                  <div style={{ marginTop: 14 }}>
+                    <div style={{ height: 8, background: t.surfaceAlt, borderRadius: 4, overflow: "hidden" }}>
+                      <div style={{ height: "100%", width: `${(featuredPerf.blocks_passed / featuredPerf.blocks_total) * 100}%`, background: "#1f9d6b", borderRadius: 4 }} />
+                    </div>
+                    <div style={{ fontSize: 12.5, color: t.muted, marginTop: 6 }}>{featuredPerf.blocks_passed} de {featuredPerf.blocks_total} blocos concluídos</div>
+                  </div>
+                )}
               </div>
               <div style={{ marginTop: 16 }}><Button onClick={() => navigate(`/trilha/${featured.enrollment_id}/${featured.path_id}`)}>Retomar trilha →</Button></div>
             </Card>
@@ -155,10 +186,14 @@ function LearnerHome() {
           <JoinBox onJoined={onJoined} />
         </div>
 
-        <h2 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 14px" }}>Minhas trilhas</h2>
+        {/* a short "pick up where you left off" — full list lives in Minhas Trilhas */}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 14px" }}>
+          <h2 style={{ fontSize: 17, fontWeight: 700, margin: 0 }}>Continue de onde parou</h2>
+          {items && items.length > 0 && <Button variant="ghost" onClick={() => navigate("/minhas-trilhas")}>Ver todas as trilhas →</Button>}
+        </div>
         {items === null ? <EmptyCard text="Carregando…" />
-          : items.length === 0 ? <EmptyCard text="Nenhuma trilha ainda — use um código para entrar." />
-            : <PathGrid>{items.map((p) => <PathCard key={p.enrollment_id} p={p}
+          : inProgress.length === 0 ? <EmptyCard text={items.length ? "Tudo concluído por aqui! 🎉 Entre em uma nova trilha." : "Nenhuma trilha ainda — use um código para entrar."} />
+            : <PathGrid>{inProgress.slice(0, 3).map((p) => <PathCard key={p.enrollment_id} p={p}
                 onClick={() => navigate(`/trilha/${p.enrollment_id}/${p.path_id}`)} />)}</PathGrid>}
       </div>
     </LearnerShell>

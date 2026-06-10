@@ -7,7 +7,7 @@ import api, { currentUser, clearSession } from "../services/api";
 import Bell from "./Bell";
 
 const NAV = [["Início", "home"], ["Minhas Trilhas", "trail"], ["Meu Desempenho", "chart"], ["Perfil", "user"]];
-const NAV_ROUTE = { "Início": "/home", "Minhas Trilhas": "/home", "Meu Desempenho": "/desempenho", "Perfil": "/perfil" };
+const NAV_ROUTE = { "Início": "/home", "Minhas Trilhas": "/minhas-trilhas", "Meu Desempenho": "/desempenho", "Perfil": "/perfil" };
 
 export default function LearnerShell({ active, children }) {
   const navigate = useNavigate();
