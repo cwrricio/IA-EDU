@@ -178,12 +178,22 @@ class AuthoringAgent:
         """
         return _extract_json(await self._run_text(prompt))
 
-    async def regenerate_block(self, topic_title: str, objectives, tried) -> dict:
+    async def regenerate_block(self, topic_title: str, objectives, tried, preferred=None) -> dict:
         """Re-work a Block for a Learner who failed (ADR-0007): pick a not-yet-tried
-        Approach (sanfona/diversify) and generate a fresh Block. Returns {approach, block}."""
+        Approach (sanfona/diversify) and generate a fresh Block. `preferred` is the
+        learner's macro-derived Approach Affinity (#13) — when one of those hasn't been
+        tried yet, prefer it. Returns {approach, block}."""
         tried = tried or []
+        preferred = preferred or []
+        # Affinity-first: a preferred approach the learner hasn't failed on yet
+        affinity_picks = [a for a in preferred if a in self.REGEN_APPROACHES and a not in tried]
         remaining = [a for a in self.REGEN_APPROACHES if a not in tried]
-        approach = remaining[0] if remaining else self.REGEN_APPROACHES[len(tried) % len(self.REGEN_APPROACHES)]
+        if affinity_picks:
+            approach = affinity_picks[0]
+        elif remaining:
+            approach = remaining[0]
+        else:
+            approach = self.REGEN_APPROACHES[len(tried) % len(self.REGEN_APPROACHES)]
         context = (
             f"Reformule usando a abordagem pedagógica: '{approach}'. NÃO repita estas abordagens já "
             f"tentadas e que falharam: {tried}. Mantenha o objetivo, mude enquadramento e exemplos."

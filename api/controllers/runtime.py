@@ -1,7 +1,7 @@
 """Runtime endpoints (#10/#11 / ADR-0004/0007/0010): drive a Learner through a Block.
 Identity comes from the JWT and the enrollment must belong to the caller (ADR-0013) —
 the service layer (services/runtime_service.py) holds the scoring/banding/regeneration."""
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException
 
 from services.auth import require_role
 from services.db import fetch_one
@@ -40,10 +40,16 @@ def get_regenerator():
     from services.authoring_agent import AuthoringAgent
 
     async def _regen(enrollment_id: int, block_id: int, educator_id: int):
+        from services import macro_service
+
         tried = runtime_service.tried_approaches(enrollment_id, block_id)
         block = fetch_one("SELECT title FROM blocks WHERE id = :b", b=block_id)
+        # Affinity (#13): prefer approaches that have worked for THIS learner before.
+        learner = fetch_one("SELECT learner_id FROM enrollments WHERE id = :e", e=enrollment_id)
+        affinity = macro_service.get_affinity(learner["learner_id"]) if learner else None
+        preferred = (affinity or {}).get("preferred", [])
         agent = AuthoringAgent.for_educator(educator_id)
-        return await agent.regenerate_block(block["title"], "", tried)
+        return await agent.regenerate_block(block["title"], "", tried, preferred=preferred)
 
     return _regen
 
@@ -69,16 +75,71 @@ async def submit_diagnostic(enrollment_id: int, block_id: int,
 async def submit_evaluative(enrollment_id: int, block_id: int,
                             data: dict = Body(...), user: dict = Depends(require_role("learner"))):
     _require_enrollment_owner(enrollment_id, user)
-    return runtime_service.submit_evaluative(enrollment_id, block_id, data["selected"])
+    result = runtime_service.submit_evaluative(enrollment_id, block_id, data["selected"])
+    # Update approach affinity deterministically (no LLM — just tally)
+    from services import macro_service
+    last_approach = fetch_one(
+        "SELECT approach_description FROM attempts WHERE enrollment_id=:e AND block_id=:b "
+        "AND approach_description IS NOT NULL ORDER BY cycle_number DESC LIMIT 1",
+        e=enrollment_id, b=block_id,
+    )
+    if last_approach and last_approach["approach_description"]:
+        macro_service.update_affinity(user["id"], last_approach["approach_description"], result["passed"])
+    return result
+
+
+def get_macro_briefer():
+    """Dependency: async function that generates a briefing via the MacroAgent.
+    Overridden in tests to avoid real LLM calls."""
+    from services.macro_agent import MacroAgent
+    from services import macro_service
+    from services.db import fetch_one
+
+    async def _brief(enrollment_id: int, block_id: int, learner_id: int, educator_id: int, cycle: int):
+        if cycle < 2:  # only brief when learner has failed at least twice
+            return
+        try:
+            agent = MacroAgent.for_educator(educator_id)
+            block = fetch_one("SELECT title FROM blocks WHERE id=:b", b=block_id)
+            learner = fetch_one("SELECT email FROM users WHERE id=:u", u=learner_id)
+            class_row = fetch_one(
+                """SELECT cl.id FROM classes cl
+                   JOIN enrollments e ON e.class_id = cl.id WHERE e.id=:eid LIMIT 1""",
+                eid=enrollment_id,
+            )
+            from services.db import engine
+            from sqlalchemy import text
+            with engine.connect() as c:
+                attempts = [dict(r) for r in c.execute(text(
+                    "SELECT approach_description, evaluative_score, passed FROM attempts "
+                    "WHERE enrollment_id=:e AND block_id=:b ORDER BY cycle_number"
+                ), {"e": enrollment_id, "b": block_id}).mappings().all()]
+            affinity = macro_service.get_affinity(learner_id)
+            briefing = await agent.generate_briefing(
+                learner["email"], block["title"], attempts, affinity
+            )
+            if class_row:
+                macro_service.save_briefing(class_row["id"], learner_id, block_id, briefing)
+        except Exception:
+            pass  # briefing is best-effort; never fail the learner's request
+
+    return _brief
 
 
 @router.post("/enrollments/{enrollment_id}/blocks/{block_id}/regenerate")
 async def regenerate(enrollment_id: int, block_id: int,
-                     user: dict = Depends(require_role("learner")), regen=Depends(get_regenerator)):
+                     background_tasks: BackgroundTasks,
+                     user: dict = Depends(require_role("learner")),
+                     regen=Depends(get_regenerator),
+                     briefer=Depends(get_macro_briefer)):
     """Re-work a failing Block on the Educator's key (ADR-0007/0011) and reopen the run
-    for another Evaluative. The Learner triggers it but pays nothing."""
+    for another Evaluative. Briefing generation fires in the background (best-effort)."""
     _require_enrollment_owner(enrollment_id, user)
     educator_id = _resolve_block_educator(block_id)
     produced = await regen(enrollment_id, block_id, educator_id)
-    return runtime_service.regenerate(
+    result = runtime_service.regenerate(
         enrollment_id, block_id, lambda _tried: produced, paid_by_user_id=educator_id)
+    background_tasks.add_task(
+        briefer, enrollment_id, block_id, user["id"], educator_id, result["cycle"]
+    )
+    return result
