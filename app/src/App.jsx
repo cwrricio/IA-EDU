@@ -15,6 +15,7 @@ import GeracaoPage from "./pages/geracao"; // migrated (#21)
 import EditorPage from "./pages/editor"; // migrated (#21 canva-like)
 import MonitorarPage from "./pages/monitorar"; // migrated (#21 monitorar)
 import TrilhaStatsPage from "./pages/trilha-stats"; // per-trail tracking (#21)
+import ProtoSlides from "./pages/proto-slides"; // slide design-system prototype
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./App.css";
@@ -29,6 +30,7 @@ function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/login" />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/ui/slides" element={<ProtoSlides />} />  {/* slide design-system prototype */}
 
           <Route
             path="/perfil"
