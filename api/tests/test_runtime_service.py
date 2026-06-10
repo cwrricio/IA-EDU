@@ -250,6 +250,33 @@ def test_done_block_stays_open_even_if_predecessor_unfinished(scenario):
     assert block_locked(scenario["enrollment"], b2) is False
 
 
+def test_content_callouts_served_to_learner(scenario):
+    """#15: a content page's Revise/Aprofunde callouts persist and reach the learner view."""
+    from services.authoring_service import persist_block
+    from services.runtime_service import get_block_for_learner
+    block_json = {
+        "problematizacao": {"titulo": "P", "conteudo": "c"},
+        "objetivos": {"titulo": "O", "objetivos": ["a"]},
+        "diagnostico": {"titulo": "D", "perguntas": []},
+        "conteudo": [{"titulo": "C1", "paragrafo": "p", "callouts": [
+            {"kind": "revise", "titulo": "Revise", "itens": ["q1", "q2"]},
+            {"kind": "aprofunde", "titulo": "Aprofunde", "itens": ["q3"]}]}],
+        "block_recap": {"titulo": "R", "conteudo": "r"},
+        "avaliativo": {"titulo": "A", "perguntas": []},
+        "block_summary": {"titulo": "S", "conteudo": "s"},
+    }
+    with engine.begin() as conn:
+        persist_block(conn, scenario["path"], 7, None, "Bloco Callout", block_json)
+    with engine.connect() as conn:
+        bid = conn.execute(text("SELECT id FROM blocks WHERE learning_path_id=:p AND title='Bloco Callout'"),
+                           {"p": scenario["path"]}).scalar()
+    view = get_block_for_learner(scenario["enrollment"], bid)
+    page = next(s for s in view["stages"] if s["stage_type"] == "conteudo")
+    assert page["callouts"][0]["kind"] == "revise"
+    assert page["callouts"][0]["itens"] == ["q1", "q2"]
+    assert page["callouts"][1]["kind"] == "aprofunde"
+
+
 def test_enforce_sanfona_never_drops_prior_laminas():
     """The accordion invariant: a regenerated block with fewer pages keeps the prior ones."""
     from services.authoring_agent import AuthoringAgent

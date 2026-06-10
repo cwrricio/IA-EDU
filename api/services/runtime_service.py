@@ -64,6 +64,8 @@ def _snapshot_to_stages(snap):
     add("quiz_diagnostico", diag.get("titulo"), quiz=_snapshot_quiz_view("diagnostic", diag.get("perguntas")))
     for pg in snap.get("conteudo") or []:
         add("conteudo", pg.get("titulo"), body=pg.get("paragrafo") or pg.get("conteudo"), bullets=pg.get("topicos"))
+        if pg.get("callouts"):
+            stages[-1]["callouts"] = pg.get("callouts")
     recap = snap.get("block_recap") or {}
     add("block_recap", recap.get("titulo"), body=recap.get("conteudo"))
     aval = snap.get("avaliativo") or {}
@@ -245,13 +247,14 @@ def get_block_for_learner(enrollment_id, block_id):
             }
 
         slides = conn.execute(text(
-            """SELECT id, sort_order, stage_type, title, body, bullets, layout
+            """SELECT id, sort_order, stage_type, title, body, bullets, callouts, layout
                FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
 
         stages = []
         for s in slides:
             stage = {"sort_order": s["sort_order"], "stage_type": s["stage_type"],
                      "title": s["title"], "body": s["body"], "bullets": s["bullets"],
+                     "callouts": s["callouts"],
                      "layout": image_service.hydrate_layout_urls(conn, s["layout"]),
                      "images": image_service.images_for_slide(conn, s["id"]), "quiz": None}
             quiz = conn.execute(text(

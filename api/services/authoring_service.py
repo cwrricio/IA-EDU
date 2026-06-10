@@ -7,13 +7,14 @@ from sqlalchemy import text
 from services.db import engine
 
 
-def _insert_slide(conn, block_id, order, stage, title, body=None, bullets=None):
+def _insert_slide(conn, block_id, order, stage, title, body=None, bullets=None, callouts=None):
     import json as _json
     return conn.execute(
-        text("""INSERT INTO slides (block_id, sort_order, stage_type, title, body, bullets)
-                VALUES (:b,:o,:s,:t,:body,:bul) RETURNING id"""),
+        text("""INSERT INTO slides (block_id, sort_order, stage_type, title, body, bullets, callouts)
+                VALUES (:b,:o,:s,:t,:body,:bul,:cal) RETURNING id"""),
         {"b": block_id, "o": order, "s": stage, "t": title, "body": body,
-         "bul": _json.dumps(bullets) if bullets is not None else None},
+         "bul": _json.dumps(bullets) if bullets is not None else None,
+         "cal": _json.dumps(callouts) if callouts is not None else None},
     ).scalar()
 
 
@@ -48,7 +49,8 @@ def persist_block(conn, path_id, sort_order, topic_id, title, block_json):
     _insert_quiz(conn, sid, "diagnostic", diag.get("perguntas"))
     for page in block_json.get("conteudo", []) or []:
         _insert_slide(conn, block_id, order, "conteudo", page.get("titulo"),
-                      body=page.get("paragrafo") or page.get("conteudo"), bullets=page.get("topicos")); order += 1; n += 1
+                      body=page.get("paragrafo") or page.get("conteudo"), bullets=page.get("topicos"),
+                      callouts=page.get("callouts")); order += 1; n += 1
     recap = block_json.get("block_recap", {})
     _insert_slide(conn, block_id, order, "block_recap", recap.get("titulo"), body=recap.get("conteudo")); order += 1; n += 1
     aval = block_json.get("avaliativo", {})
@@ -148,7 +150,7 @@ def get_block_slides(block_id: int):
         if not block:
             return None
         slides = conn.execute(text(
-            """SELECT id, sort_order, stage_type, title, body, bullets, layout
+            """SELECT id, sort_order, stage_type, title, body, bullets, callouts, layout
                FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
 
         from services import image_service

@@ -205,7 +205,10 @@ class AuthoringAgent:
           "diagnostico": {{"titulo": "Quiz diagnóstico", "perguntas": [
               {{"pergunta": "...", "alternativas": ["a","b","c","d"], "resposta": 0}}
           ]}},
-          "conteudo": [{{"titulo": "...", "paragrafo": "..."}}],
+          "conteudo": [{{"titulo": "...", "paragrafo": "...", "callouts": [
+              {{"kind": "revise", "titulo": "Revise conceitos importantes", "itens": ["pergunta curta de revisão", "outra"]}},
+              {{"kind": "aprofunde", "titulo": "Aprofunde seu conhecimento", "itens": ["pergunta que estende o tema", "outra"]}}
+          ]}}],
           "block_recap": {{"titulo": "Resumo pré-prova", "conteudo": "..."}},
           "avaliativo": {{"titulo": "Quiz avaliativo", "perguntas": [
               {{"pergunta": "...", "alternativas": ["a","b","c","d"], "resposta": 0}}
@@ -216,6 +219,9 @@ class AuthoringAgent:
         REGRAS DE ESTRUTURA:
         - "diagnostico.perguntas": ENTRE 20 e 30 questões (nunca menos que 20).
         - "conteudo": 3 a 6 páginas auto-contidas, em progressão (do concreto ao abstrato).
+        - CADA página de "conteudo" inclui 2 "callouts": um "revise" (relembrar pré-requisitos
+          com 2 perguntas curtas) e um "aprofunde" (estender o tema com 2 perguntas instigantes).
+          Itens curtos (uma linha cada).
         - "avaliativo.perguntas": EXATAMENTE 10 questões.
         - "resposta" é o índice (0-based) da alternativa correta.
         - NÃO use blocos de código markdown. Apenas o objeto JSON.

@@ -84,6 +84,37 @@ function ContentBody({ stage }) {
           ))}
         </div>
       )}
+      <Callouts callouts={stage.callouts} />
+    </div>
+  );
+}
+
+// The "dois bloquinhos" from the slide design-system (#15): Revise / Aprofunde callouts.
+function Callouts({ callouts }) {
+  const { t } = useTheme();
+  if (!Array.isArray(callouts) || callouts.length === 0) return null;
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 14, marginTop: 20 }}>
+      {callouts.map((c, i) => {
+        const aprof = c.kind === "aprofunde";
+        const lembre = c.kind === "lembre";
+        const icon = aprof ? "🔎" : lembre ? "📌" : "📖";
+        const title = c.titulo || (aprof ? "Aprofunde seu conhecimento" : lembre ? "Lembre-se disso" : "Revise conceitos importantes");
+        return (
+          <div key={i} style={{ border: `1px solid ${t.line}`, borderRadius: 14, padding: "14px 16px", background: t.surface }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+              <span style={{ fontSize: 16 }}>{icon}</span>
+              <span style={{ fontWeight: 700, color: t.blueBtn, fontSize: 14.5 }}>{title}</span>
+              {Array.isArray(c.itens) && c.itens.length > 0 && (
+                <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 600, color: t.muted, border: `1px solid ${t.line}`, borderRadius: 999, padding: "2px 9px" }}>{c.itens.length} tópicos</span>
+              )}
+            </div>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.7, color: t.text }}>
+              {(c.itens || []).map((it, j) => <li key={j}>{typeof it === "string" ? it : it.text || JSON.stringify(it)}</li>)}
+            </ul>
+          </div>
+        );
+      })}
     </div>
   );
 }

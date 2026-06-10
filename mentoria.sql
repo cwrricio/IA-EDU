@@ -151,6 +151,7 @@ CREATE TABLE slides (
     body         TEXT,                              -- prose for problematizacao/conteudo/recap/summary
     bullets      JSONB,                             -- optional bullet/objective lists
     style        JSONB,                             -- lightweight visual style (legacy)
+    callouts     JSONB,                             -- #15: "Revise"/"Aprofunde"/"Lembre" callout blocks
     layout       JSONB,                             -- Canva-like canvas: positioned/styled elements
     UNIQUE (block_id, sort_order)
 );
