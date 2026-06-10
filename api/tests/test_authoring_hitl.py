@@ -69,6 +69,20 @@ def test_detail_requires_owner(scenario):
     assert client.get(f"/api/paths/{scenario['path']}", headers=_auth(intruder)).status_code == 403
 
 
+def test_discard_draft_deletes_path(scenario):
+    # create a throwaway draft owned by the educator
+    res = client.post("/api/paths", json={"title": "Descartável"}, headers=_auth(_ed(scenario))).json()
+    pid = res["path_id"]
+    r = client.delete(f"/api/paths/{pid}", headers=_auth(_ed(scenario)))
+    assert r.status_code == 200 and r.json()["deleted"] is True
+    assert client.get(f"/api/paths/{pid}", headers=_auth(_ed(scenario))).status_code == 404
+
+
+def test_discard_requires_owner(scenario):
+    intruder = create_access_token({"id": 999999, "role": "educator", "email": "x@x"})
+    assert client.delete(f"/api/paths/{scenario['path']}", headers=_auth(intruder)).status_code == 403
+
+
 # --- agent-backed (injected, offline) ---
 
 def test_suggest_objectives_uses_agent(scenario):

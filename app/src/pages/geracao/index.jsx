@@ -1,8 +1,8 @@
 // Geração (#21/#22) — HITL authoring wizard driven by the Authoring Agent (AGNO).
 // Materiais (upload) → Objetivos → Tópicos → Blocos → Publicar. The Agent SUGGESTS at
 // each stage; the professor edits and validates (Curation Gate) before the next.
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import api from "../../services/api";
 import EducatorShell from "../../components/EducatorShell";
 import { useTheme, Card, Button, Switch, Icon, ICONS } from "../../ui";
@@ -29,8 +29,10 @@ function Stepper({ step }) {
 export default function GeracaoPage() {
   const { t } = useTheme();
   const navigate = useNavigate();
+  const { pathId: resumeId } = useParams();   // /trilhas/:pathId/editar → resume a draft
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(!!resumeId);
   const [status, setStatus] = useState(null);
 
   const [title, setTitle] = useState("");
@@ -42,6 +44,31 @@ export default function GeracaoPage() {
   const [topics, setTopics] = useState([]);         // editable lines
   const [drag, setDrag] = useState(null);
   const [blocks, setBlocks] = useState(null);
+
+  // Resume an existing draft: load its detail + blocks and jump to the furthest stage.
+  useEffect(() => {
+    if (!resumeId) return;
+    (async () => {
+      try {
+        const d = await api.getPathDetail(resumeId);
+        setPathId(Number(resumeId));
+        setTitle(d.title || "");
+        const objs = d.objectives || [];
+        const tops = (d.topics || []).map((x) => x.title);
+        setObjectives(objs);
+        setTopics(tops);
+        let blks = null;
+        try {
+          const res = await api.getPathBlocks(resumeId);
+          if (res.blocks?.length) blks = res.blocks.map((b) => ({ block_id: b.id, title: b.title, slides: (b.slides || []).length }));
+        } catch { /* none yet */ }
+        setBlocks(blks);
+        setStep(blks ? 3 : tops.length ? 2 : objs.length ? 1 : 0);
+      } catch (e) {
+        flash("warn", "Não foi possível carregar a trilha.");
+      } finally { setLoading(false); }
+    })();
+  }, [resumeId]); // eslint-disable-line
 
   const flash = (kind, text) => { setStatus({ kind, text }); if (kind === "ok") setTimeout(() => setStatus(null), 4000); };
   const inp = { width: "100%", boxSizing: "border-box", border: `1px solid ${t.line}`, borderRadius: 10, background: t.surfaceAlt, padding: "12px 14px", fontSize: 15, color: t.text };
@@ -151,10 +178,16 @@ export default function GeracaoPage() {
     <Button variant="ghost" onClick={onClick} style={{ marginBottom: 14 }}>{busy ? "Consultando IA…" : has ? "Sugerir novamente com IA ✦" : "Sugerir com IA ✦"}</Button>
   );
 
+  if (loading) return (
+    <EducatorShell active="Gerenciar Trilhas">
+      <div style={{ padding: 40, color: t.muted }}>Carregando trilha…</div>
+    </EducatorShell>
+  );
+
   return (
     <EducatorShell active="Gerenciar Trilhas">
       <div style={{ maxWidth: 760, margin: "0 auto", padding: "24px 24px 56px" }}>
-        <h1 style={{ fontSize: 24, fontWeight: 700, margin: "0 0 2px" }}>Nova trilha</h1>
+        <h1 style={{ fontSize: 24, fontWeight: 700, margin: "0 0 2px" }}>{resumeId ? `Retomar: ${title || "trilha"}` : "Nova trilha"}</h1>
         <p style={{ color: t.muted, fontSize: 15, margin: "0 0 22px" }}>A IA sugere cada etapa; você edita e valida antes de seguir.</p>
         <Stepper step={step} />
 

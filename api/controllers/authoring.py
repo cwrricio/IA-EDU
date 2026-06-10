@@ -122,6 +122,13 @@ async def publish_path(path_id: int, user: dict = Depends(require_role("educator
     return authoring_service.publish_path(path_id)
 
 
+@router.delete("/paths/{path_id}")
+async def discard_path(path_id: int, user: dict = Depends(require_role("educator"))):
+    """Discard a draft Path (deletes it and its course). Owner-only."""
+    _require_path_owner(path_id, user)
+    return authoring_service.discard_path(path_id)
+
+
 @router.post("/paths")
 async def create_path(data: dict = Body(default={}), user: dict = Depends(require_role("educator"))):
     """Create a new Trilha (course + path + objectives + topics) owned by the educator."""

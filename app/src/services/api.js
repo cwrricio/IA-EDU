@@ -441,6 +441,7 @@ const api = {
     return (await axios.post(`${API_URL}/sources`, fd, { timeout: 120000, headers: { "Content-Type": "multipart/form-data" } })).data;
   },
   getPathDetail: async (pathId) => (await axios.get(`${API_URL}/paths/${pathId}`)).data,
+  discardPath: async (pathId) => (await axios.delete(`${API_URL}/paths/${pathId}`)).data,
   suggestObjectives: async (pathId, context) =>
     (await axios.post(`${API_URL}/paths/${pathId}/suggest-objectives`, { context }, { timeout: 120000 })).data,
   saveObjectives: async (pathId, objectives) =>

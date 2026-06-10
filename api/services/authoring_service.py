@@ -90,6 +90,18 @@ def publish_path(path_id: int):
     return {"status": "published"}
 
 
+def discard_path(path_id: int):
+    """Delete a Path and its owning Course (cascades blocks/slides/objectives/topics).
+    Used to discard an in-progress draft. Ownership is enforced by the controller."""
+    with engine.begin() as conn:
+        course_id = conn.execute(
+            text("SELECT course_id FROM learning_paths WHERE id=:p"), {"p": path_id}).scalar()
+        if course_id is None:
+            return {"deleted": False}
+        conn.execute(text("DELETE FROM courses WHERE id=:c"), {"c": course_id})
+    return {"deleted": True}
+
+
 def get_path_detail(path_id: int):
     """Draft/working detail for the authoring wizard: title, status, objectives, topics."""
     with engine.connect() as conn:
