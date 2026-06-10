@@ -25,6 +25,14 @@ export default function LoginPage() {
       const result = await api.login(email, password);
       if (result.success) {
         storeSession(result); // user + access_token + refresh_token
+        // Shared trail link (login?code=ABC123): join and go straight INTO the trail (#12).
+        const code = new URLSearchParams(window.location.search).get("code");
+        if (code && result.user?.role === "learner") {
+          try {
+            const r = await api.joinByCode(code);
+            if (r?.enrollment_id && r?.path_id) { navigate(`/trilha/${r.enrollment_id}/${r.path_id}`); return; }
+          } catch { /* fall through to home if the code is invalid/archived */ }
+        }
         navigate("/home");
       } else {
         setError(result.message);

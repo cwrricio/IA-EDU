@@ -9,7 +9,17 @@ export default function ShareTrail({ code, title }) {
   if (!code) return null;
 
   const joinUrl = `${window.location.origin}/login?code=${code}`;
-  const msg = `Entre na trilha "${title}" no MentorIA com o código ${code} — ou acesse: ${joinUrl}`;
+  // Multi-line so WhatsApp auto-links the URL (on its own line) and bolds with *…*.
+  const msg = [
+    `📚 *${title}* — MentorIA`,
+    "",
+    "Você foi convidado(a) para esta trilha de aprendizagem adaptativa. 🚀",
+    "",
+    `🔑 Código de acesso: *${code}*`,
+    `👉 Entrar direto: ${joinUrl}`,
+    "",
+    "É só abrir o link, fazer login e você já cai na trilha.",
+  ].join("\n");
 
   const copy = async (text, what) => {
     try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(""), 1800); }
