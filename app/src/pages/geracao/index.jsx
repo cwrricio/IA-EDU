@@ -27,6 +27,18 @@ function Stepper({ step }) {
   );
 }
 
+// Small inline spinner used while the IA analyzes a PDF / generates blocks (#2/#5).
+function Spinner({ size = 30 }) {
+  const { t } = useTheme();
+  return (
+    <span style={{ width: size, height: size, borderRadius: "50%", border: `3px solid ${t.blueBtn}33`, borderTopColor: t.blueBtn, display: "inline-block", animation: "mentoria-spin .8s linear infinite" }}>
+      <style>{"@keyframes mentoria-spin{to{transform:rotate(360deg)}}"}</style>
+    </span>
+  );
+}
+
+const autoGrow = (el) => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } };
+
 export default function GeracaoPage() {
   const { t } = useTheme();
   const navigate = useNavigate();
@@ -47,6 +59,8 @@ export default function GeracaoPage() {
   const [blocks, setBlocks] = useState(null);
   const [requiresPrereq, setRequiresPrereq] = useState(true);  // #4 sequential blocks toggle
   const [published, setPublished] = useState(null);   // {code} after publishing
+  const [uploading, setUploading] = useState(false);  // PDF analysis in flight (#2 loader)
+  const [dropFile, setDropFile] = useState(false);    // file drag-over the upload area (#1)
 
   // Resume an existing draft: load its detail + blocks and jump to the furthest stage.
   useEffect(() => {
@@ -89,14 +103,19 @@ export default function GeracaoPage() {
 
   const uploadMaterial = async (file) => {
     if (!file) return;
-    setBusy(true);
+    setUploading(true);
     try {
       const r = await api.uploadSource(file);
       setAnalysis(r.analysis || ""); setContext(r.analysis || "");
       if (r.source_id) setSourceId(r.source_id);
       flash("ok", `Material analisado (${r.chars} caracteres).`);
     } catch (e) { err(e, "Falha ao analisar (verifique sua chave de IA no Perfil)."); }
-    finally { setBusy(false); }
+    finally { setUploading(false); }
+  };
+  const onDropFile = (e) => {
+    e.preventDefault(); setDropFile(false);
+    const f = [...(e.dataTransfer?.files || [])].find((x) => /\.(pdf|txt)$/i.test(x.name));
+    if (f) uploadMaterial(f); else flash("warn", "Solte um arquivo PDF ou TXT.");
   };
 
   const startPath = async () => {
@@ -162,16 +181,25 @@ export default function GeracaoPage() {
     catch (e) { err(e, "Erro ao publicar."); } finally { setBusy(false); }
   };
 
+  // Lines are textareas that auto-grow so long objectives/topics are fully readable and
+  // editable (#4). Reorder drag (#1) starts from the grip handle only — never the whole
+  // row — so the text field stays editable and the drag is reliable.
   const LineList = ({ arr, set, placeholder, drag: dnd }) => (
     <div style={{ display: "grid", gap: 8 }}>
       {arr.map((v, i) => (
-        <div key={i} draggable={dnd} onDragStart={() => dnd && setDrag(i)} onDragOver={(e) => dnd && e.preventDefault()} onDrop={() => dnd && onDrop(i)}
-          style={{ display: "flex", alignItems: "center", gap: 8, border: `1px solid ${dnd && drag === i ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 10, padding: "6px 10px", opacity: dnd && drag === i ? 0.5 : 1 }}>
-          {dnd && <span style={{ color: t.muted, cursor: "grab" }}><Icon d={ICONS.grip} size={18} /></span>}
-          <span style={{ color: t.muted, fontSize: 13, width: 18 }}>{i + 1}</span>
-          <input style={{ flex: 1, border: 0, background: "transparent", color: t.text, fontSize: 15, outline: "none", padding: "6px 0" }}
-            value={v} onChange={(e) => setLine(arr, set, i, e.target.value)} placeholder={`${placeholder} ${i + 1}`} />
-          <button onClick={() => rmLine(arr, set, i)} style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 18 }}>×</button>
+        <div key={i}
+          onDragOver={(e) => { if (dnd) e.preventDefault(); }}
+          onDrop={() => dnd && onDrop(i)}
+          style={{ display: "flex", alignItems: "flex-start", gap: 8, border: `1px solid ${dnd && drag === i ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 10, padding: "6px 10px", opacity: dnd && drag === i ? 0.5 : 1 }}>
+          {dnd && (
+            <span draggable onDragStart={() => setDrag(i)} onDragEnd={() => setDrag(null)} title="Arraste para reordenar"
+              style={{ color: t.muted, cursor: "grab", paddingTop: 8 }}><Icon d={ICONS.grip} size={18} /></span>
+          )}
+          <span style={{ color: t.muted, fontSize: 13, width: 18, paddingTop: 9 }}>{i + 1}</span>
+          <textarea rows={1} ref={autoGrow}
+            style={{ flex: 1, border: 0, background: "transparent", color: t.text, fontSize: 15, outline: "none", padding: "7px 0", resize: "none", overflow: "hidden", fontFamily: "inherit", lineHeight: 1.5 }}
+            value={v} onChange={(e) => { setLine(arr, set, i, e.target.value); autoGrow(e.target); }} placeholder={`${placeholder} ${i + 1}`} />
+          <button onClick={() => rmLine(arr, set, i)} style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 18, paddingTop: 6 }}>×</button>
         </div>
       ))}
       <button onClick={() => addLine(arr, set)} style={{ height: 40, border: `1px dashed ${t.dash}`, borderRadius: 10, background: t.surfaceAlt, color: t.blueBtn, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>+ Adicionar</button>
@@ -205,12 +233,34 @@ export default function GeracaoPage() {
               <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, marginBottom: 7 }}>Título da trilha</label>
               <input style={inp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Segurança de Redes" />
               <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, margin: "18px 0 7px" }}>Material de apoio <span style={{ fontWeight: 400 }}>(PDF/texto, opcional)</span></label>
-              <label style={{ height: 120, border: `2px dashed ${t.dash}`, borderRadius: 12, background: t.surfaceAlt, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: "pointer", color: t.blueBtn }}>
-                <Icon d={<><path d="M12 16V4" /><path d="m6 10 6-6 6 6" /><path d="M4 20h16" /></>} size={24} />
-                <span style={{ fontSize: 14.5, fontWeight: 600, marginTop: 8 }}>Clique para enviar o material</span>
-                <input type="file" accept=".pdf,.txt" style={{ display: "none" }} onChange={(e) => uploadMaterial(e.target.files?.[0])} />
+              <label
+                onDragOver={(e) => { e.preventDefault(); setDropFile(true); }}
+                onDragLeave={() => setDropFile(false)}
+                onDrop={onDropFile}
+                style={{ height: 130, border: `2px dashed ${dropFile ? t.blueBtn : t.dash}`, borderRadius: 12, background: dropFile ? t.blueSoft : t.surfaceAlt, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: uploading ? "default" : "pointer", color: t.blueBtn, transition: "all .15s" }}>
+                {uploading ? (
+                  <>
+                    <Spinner />
+                    <span style={{ fontSize: 14.5, fontWeight: 600, marginTop: 10 }}>Analisando o material com a IA…</span>
+                  </>
+                ) : (
+                  <>
+                    <Icon d={<><path d="M12 16V4" /><path d="m6 10 6-6 6 6" /><path d="M4 20h16" /></>} size={24} />
+                    <span style={{ fontSize: 14.5, fontWeight: 600, marginTop: 8 }}>Clique ou arraste o material aqui</span>
+                    <span style={{ fontSize: 12.5, color: t.muted, marginTop: 3 }}>PDF ou TXT</span>
+                  </>
+                )}
+                <input type="file" accept=".pdf,.txt" style={{ display: "none" }} disabled={uploading} onChange={(e) => uploadMaterial(e.target.files?.[0])} />
               </label>
-              {analysis && <div style={{ marginTop: 12, fontSize: 13.5, color: t.muted, background: t.surfaceAlt, borderRadius: 10, padding: "12px 14px", maxHeight: 140, overflow: "auto", whiteSpace: "pre-wrap" }}>{analysis}</div>}
+              {analysis && (
+                <div style={{ marginTop: 14, border: `1px solid ${t.blueBtn}33`, borderRadius: 12, overflow: "hidden", background: t.surface }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 16px", background: t.blueSoft, color: t.blueBtn, fontWeight: 700, fontSize: 13.5 }}>
+                    <Icon d={<><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><path d="M14 2v6h6" /></>} size={16} />
+                    Resumo do material analisado
+                  </div>
+                  <div style={{ padding: "14px 18px", fontSize: 14.5, lineHeight: 1.6, color: t.text, maxHeight: 260, overflow: "auto", whiteSpace: "pre-wrap" }}>{analysis}</div>
+                </div>
+              )}
               <div style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between", background: t.blueSoft, borderRadius: 12, padding: "12px 16px", fontSize: 14 }}>
                 <span style={{ color: t.blueBtn }}>Geração na <b>sua chave</b> · OpenAI</span>
                 <label style={{ display: "flex", alignItems: "center", gap: 10, color: t.blueBtn }}>Gerar imagens com IA<Switch on={images} onChange={setImages} /></label>
@@ -241,7 +291,9 @@ export default function GeracaoPage() {
               <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 4px" }}>Gerar blocos</h2>
               <p style={{ color: t.muted, fontSize: 14, margin: "0 0 16px" }}>A IA gera a versão inicial de cada bloco (na sua chave). Edite no Canva depois.</p>
               {!blocks
-                ? <Button onClick={generate}>{busy ? "Gerando…" : "Gerar blocos com IA →"}</Button>
+                ? (busy
+                  ? <div style={{ textAlign: "center", padding: "26px 0" }}><Spinner /><div style={{ marginTop: 12, color: t.muted, fontSize: 14 }}>Gerando blocos com IA na sua chave… pode levar um minuto.</div></div>
+                  : <Button onClick={generate}>Gerar blocos com IA →</Button>)
                 : (
                   <div style={{ display: "grid", gap: 10 }}>
                     {blocks.map((b, i) => (
@@ -294,7 +346,7 @@ export default function GeracaoPage() {
         </Card>
 
         <div style={{ marginTop: 18, display: published ? "none" : "flex", justifyContent: "space-between" }}>
-          <Button variant="ghost" onClick={() => (step === 0 ? navigate("/trilhas") : setStep(step - 1))}>← Voltar</Button>
+          <Button variant="ghost" onClick={() => (step === 0 ? navigate("/trilhas") : setStep(step - 1))}>{step === 0 ? "← Voltar para Trilhas" : "← Etapa anterior"}</Button>
           {step === 0 && <Button onClick={startPath}>{busy ? "…" : "Continuar"}</Button>}
           {step === 1 && <Button onClick={saveObjectives}>{busy ? "Salvando…" : "Salvar e continuar"}</Button>}
           {step === 2 && <Button onClick={saveTopics}>{busy ? "Salvando…" : "Salvar e continuar"}</Button>}
