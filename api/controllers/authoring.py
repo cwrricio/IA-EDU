@@ -8,7 +8,7 @@ from pypdf import PdfReader
 from services.auth import require_role, get_current_user
 from services.db import fetch_one, fetch_all
 from services.authoring_agent import AuthoringAgent, educator_agent
-from services import authoring_service
+from services import authoring_service, storage_service
 
 router = APIRouter(prefix="/api", tags=["authoring"])
 
@@ -39,8 +39,7 @@ def _require_block_owner(block_id: int, user: dict):
 
 @router.post("/sources")
 async def upload_source(file: UploadFile = File(...), agent: AuthoringAgent = Depends(educator_agent)):
-    """Upload material (Source) → extract text → the Agent analyzes it (#22). The analysis
-    becomes the context for suggesting Objectives/Topics. (MinIO persistence: #9/#22.)"""
+    """Upload material (Source) → extract text → Agent analyzes → persist to MinIO + DB (#22)."""
     raw = await file.read()
     try:
         if (file.filename or "").lower().endswith(".pdf"):
@@ -49,8 +48,15 @@ async def upload_source(file: UploadFile = File(...), agent: AuthoringAgent = De
             text_content = raw.decode("utf-8", errors="ignore")
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Não foi possível ler o arquivo: {e}")
+
     analysis = await agent.analyze_source(text_content)
-    return {"filename": file.filename, "analysis": analysis, "chars": len(text_content)}
+
+    # Persist to MinIO + sources table
+    content_type = file.content_type or "application/octet-stream"
+    storage_ref = storage_service.upload_source(raw, file.filename or "source", content_type)
+    source_id = authoring_service.create_source(file.filename or "source", storage_ref)
+
+    return {"filename": file.filename, "analysis": analysis, "chars": len(text_content), "source_id": source_id}
 
 
 @router.get("/paths/{path_id}")
@@ -102,7 +108,8 @@ async def create_path(data: dict = Body(default={}), user: dict = Depends(requir
     if not title:
         raise HTTPException(status_code=400, detail="Título é obrigatório")
     return authoring_service.create_path(
-        user["id"], title, data.get("objectives") or [], data.get("topics") or [])
+        user["id"], title, data.get("objectives") or [], data.get("topics") or [],
+        source_id=data.get("source_id"))
 
 
 @router.post("/paths/{path_id}/generate-blocks")

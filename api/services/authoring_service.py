@@ -134,7 +134,25 @@ def save_block_slides(block_id: int, slides):
     return {"updated": n}
 
 
-def create_path(educator_id: int, title: str, objectives=None, topics=None):
+def create_source(filename: str, storage_ref: str, course_id: int = None) -> int:
+    """Insert a Source record (MinIO ref + optional course link). Returns source_id."""
+    with engine.begin() as conn:
+        return conn.execute(
+            text("INSERT INTO sources (filename, storage_ref, course_id) VALUES (:f,:r,:c) RETURNING id"),
+            {"f": filename, "r": storage_ref, "c": course_id},
+        ).scalar()
+
+
+def link_source_to_course(source_id: int, course_id: int) -> None:
+    """Back-fill sources.course_id once the Course is created."""
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE sources SET course_id=:c WHERE id=:s"),
+            {"c": course_id, "s": source_id},
+        )
+
+
+def create_path(educator_id: int, title: str, objectives=None, topics=None, source_id: int = None):
     """Create a new Trilha owned by the Educator: a Course + Learning Path, its
     specific objectives, and the Summary topics (each becomes a Block on generation)."""
     with engine.begin() as conn:
@@ -152,6 +170,11 @@ def create_path(educator_id: int, title: str, objectives=None, topics=None):
             conn.execute(text(
                 "INSERT INTO summary_topics (learning_path_id, sort_order, title) VALUES (:p,:o,:t)"),
                 {"p": path_id, "o": i, "t": tp})
+        if source_id:
+            conn.execute(
+                text("UPDATE sources SET course_id=:c WHERE id=:s"),
+                {"c": course_id, "s": source_id},
+            )
     return {"path_id": path_id, "course_id": course_id,
             "topics_created": len(topics or []), "objectives_created": len(objectives or [])}
 

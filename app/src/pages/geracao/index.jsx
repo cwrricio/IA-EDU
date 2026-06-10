@@ -54,12 +54,15 @@ export default function GeracaoPage() {
   const onDrop = (i) => { if (drag === null || drag === i) return; const n = [...topics]; const [m] = n.splice(drag, 1); n.splice(i, 0, m); setTopics(n); setDrag(null); };
 
   // --- step actions ---
+  const [sourceId, setSourceId] = useState(null);
+
   const uploadMaterial = async (file) => {
     if (!file) return;
     setBusy(true);
     try {
       const r = await api.uploadSource(file);
       setAnalysis(r.analysis || ""); setContext(r.analysis || "");
+      if (r.source_id) setSourceId(r.source_id);
       flash("ok", `Material analisado (${r.chars} caracteres).`);
     } catch (e) { err(e, "Falha ao analisar (verifique sua chave de IA no Perfil)."); }
     finally { setBusy(false); }
@@ -71,7 +74,7 @@ export default function GeracaoPage() {
     try {
       await api.setImagePrefs(images).catch(() => {});
       if (!pathId) {
-        const res = await api.createPath({ title: title.trim() });
+        const res = await api.createPath({ title: title.trim(), ...(sourceId ? { source_id: sourceId } : {}) });
         setPathId(res.path_id);
       }
       if (!context) setContext(title.trim());

@@ -87,7 +87,7 @@ CREATE TABLE courses (
 -- Source = uploaded teaching material; one Source yields one Learning Path.
 CREATE TABLE sources (
     id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    course_id    BIGINT      NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    course_id    BIGINT      REFERENCES courses(id) ON DELETE CASCADE,  -- nullable: source is uploaded before path exists
     filename     TEXT        NOT NULL,
     storage_ref  TEXT        NOT NULL,             -- object-storage key (MinIO)
     uploaded_at  TIMESTAMPTZ NOT NULL DEFAULT now()

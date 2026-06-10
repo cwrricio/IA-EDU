@@ -103,3 +103,55 @@ def test_upload_source_uses_agent(scenario):
         assert "análise" in r.json()["analysis"]
     finally:
         _clear_override()
+
+
+# --- #22 Source persistence ---
+
+def test_upload_source_persists_to_db_and_minio(scenario):
+    """POST /sources must save a row in sources (storage_ref, filename) and return source_id."""
+    _fake_agent_override()
+    try:
+        r = client.post("/api/sources",
+                        files={"file": ("doc.txt", b"material educacional", "text/plain")},
+                        headers=_auth(_ed(scenario)))
+        assert r.status_code == 200
+        body = r.json()
+        assert "source_id" in body
+        assert isinstance(body["source_id"], int)
+        # Row must be in the DB
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT filename, storage_ref FROM sources WHERE id=:id"),
+                {"id": body["source_id"]}
+            ).mappings().fetchone()
+        assert row is not None
+        assert row["filename"] == "doc.txt"
+        assert "sources/" in row["storage_ref"]
+    finally:
+        _clear_override()
+
+
+def test_create_path_links_source(scenario):
+    """POST /paths with source_id must update sources.course_id."""
+    _fake_agent_override()
+    try:
+        # Upload source first
+        r = client.post("/api/sources",
+                        files={"file": ("a.txt", b"x", "text/plain")},
+                        headers=_auth(_ed(scenario)))
+        source_id = r.json()["source_id"]
+
+        # Create path with source_id
+        r2 = client.post("/api/paths",
+                         json={"title": "Trilha com fonte", "source_id": source_id},
+                         headers=_auth(_ed(scenario)))
+        assert r2.status_code == 200
+
+        # source.course_id must now be set
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT course_id FROM sources WHERE id=:id"), {"id": source_id}
+            ).mappings().fetchone()
+        assert row["course_id"] is not None
+    finally:
+        _clear_override()

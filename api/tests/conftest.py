@@ -54,6 +54,9 @@ def scenario():
     yield ids
 
     with engine.begin() as conn:
-        conn.execute(text("DELETE FROM classes WHERE id=:c"), {"c": ids["class"]})        # cascades enrollment/profiles/states/attempts
-        conn.execute(text("DELETE FROM courses WHERE id=:c"), {"c": ids["course"]})       # cascades path/blocks/slides/quizzes
+        # Delete ALL classes and courses created by the test educator (tests may create extras).
+        conn.execute(text("DELETE FROM classes WHERE created_by=:u"), {"u": ids["educator"]})
+        conn.execute(text("DELETE FROM courses WHERE created_by=:u"), {"u": ids["educator"]})
+        # Orphaned sources (course_id = NULL) created during this test run
+        conn.execute(text("DELETE FROM sources WHERE course_id IS NULL"))
         conn.execute(text("DELETE FROM users WHERE id IN (:a,:b)"), {"a": ids["learner"], "b": ids["educator"]})
