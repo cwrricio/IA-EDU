@@ -182,7 +182,7 @@ export default function EditorPage() {
           <div><div style={{ fontSize: 15.5, fontWeight: 700 }}>{block.title}</div><div style={{ fontSize: 12, opacity: .9 }}>Editor de slides{dirty ? " · não salvo" : ""}</div></div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <RoleChip role="professor" name={user.username} avatarUrl={avatar} /><ThemeToggle />
+          <RoleChip role="professor" name={user.username} avatarUrl={avatar} /><ThemeToggle onDark />
           <Button onClick={save} style={{ opacity: saving ? 0.6 : 1 }}>{saving ? "Salvando…" : "Salvar slides"}</Button>
         </div>
       </header>

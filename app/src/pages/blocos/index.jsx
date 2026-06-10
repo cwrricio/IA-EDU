@@ -28,7 +28,7 @@ export default function BlocosPage() {
           <Owl size={34} /><div style={{ fontSize: 18, fontWeight: 700 }}>Trilha</div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <RoleChip role="aluno" name={user.username} avatarUrl={avatar} /><ThemeToggle />
+          <RoleChip role="aluno" name={user.username} avatarUrl={avatar} /><ThemeToggle onDark />
         </div>
       </header>
       <div style={{ maxWidth: 760, margin: "0 auto", padding: "28px 24px 56px" }}>

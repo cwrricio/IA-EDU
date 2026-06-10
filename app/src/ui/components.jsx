@@ -50,9 +50,12 @@ export function Tag({ kind }) {
   return <span style={{ fontSize: 12.5, fontWeight: 600, color: fg, background: bg, padding: "3px 11px", borderRadius: 999 }}>● {kind === "warn" ? "Atenção" : "Em dia"}</span>;
 }
 
-export function ThemeToggle() {
+// No boxed background (#2); `onDark` makes the icon white on blue/dark header bars so it
+// reads clearly (#17). On light surfaces it uses the strong text color, not muted.
+export function ThemeToggle({ onDark = false }) {
   const { t, dark, toggle } = useTheme();
-  return <button onClick={toggle} title="Alternar tema" style={{ width: 34, height: 34, borderRadius: 999, border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 16, opacity: .7, outline: "none", display: "grid", placeItems: "center" }}>{dark ? "☀" : "☾"}</button>;
+  return <button onClick={toggle} title="Alternar tema"
+    style={{ width: 34, height: 34, borderRadius: 999, border: 0, background: "transparent", cursor: "pointer", fontSize: 18, fontWeight: 700, outline: "none", display: "grid", placeItems: "center", color: onDark ? "#fff" : t.text, opacity: onDark ? 1 : 0.95 }}>{dark ? "☀" : "☾"}</button>;
 }
 
 export function RoleChip({ role = "professor", name, avatarUrl }) {

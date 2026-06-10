@@ -19,6 +19,17 @@ def test_diagnostic_all_correct_bands_alta_and_persists(scenario):
     assert band == "alta"
 
 
+def test_diagnostic_cannot_be_retaken(scenario):
+    """The diagnostic is once-per-block (#16): a second submit returns the first Profile."""
+    first = submit_diagnostic(scenario["enrollment"], scenario["block"], [0, 1, 2, 3])  # alta
+    assert first["profile"] == "alta" and not first.get("already_diagnosed")
+    # try to game it with all-wrong answers — must NOT change the band/score
+    second = submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])
+    assert second["already_diagnosed"] is True
+    assert second["profile"] == "alta"
+    assert second["score"] == first["score"]
+
+
 def test_passing_evaluative_records_passed_attempt(scenario):
     submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])  # dificuldade -> traverses
     result = submit_evaluative(scenario["enrollment"], scenario["block"], [0] * 10)  # all correct -> pass

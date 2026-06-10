@@ -148,6 +148,18 @@ def submit_diagnostic(enrollment_id, block_id, selected):
     from services.runtime import score_quiz
 
     with engine.begin() as conn:
+        # The diagnostic is taken ONCE per block (#16/ADR-0010): if already diagnosed,
+        # return the existing Profile instead of re-scoring — never let it be redone.
+        existing = conn.execute(text(
+            "SELECT band, diagnostic_score FROM block_profiles WHERE enrollment_id=:e AND block_id=:b"),
+            {"e": enrollment_id, "b": block_id}).mappings().first()
+        if existing:
+            st = conn.execute(text(
+                "SELECT state FROM block_run_states WHERE enrollment_id=:e AND block_id=:b"),
+                {"e": enrollment_id, "b": block_id}).scalar()
+            prof = existing["band"]
+            return {"score": existing["diagnostic_score"], "profile": prof,
+                    "route": route(prof), "state": st or "diagnosed", "already_diagnosed": True}
         key = _answer_key(conn, block_id, "diagnostic")
         score = score_quiz(selected, key)
         profile = band_profile(score)
