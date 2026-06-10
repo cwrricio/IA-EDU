@@ -45,7 +45,22 @@ class TopicsOut(BaseModel):
 _INSTRUCTIONS = (
     "Você é o agente de autoria do MentorIA, um assistente pedagógico que AUMENTA o "
     "professor (nunca decide pedagogia sozinho). Responda sempre em português do Brasil, "
-    "de forma clara e didática."
+    "de forma clara e didática.\n\n"
+    "PRINCÍPIOS PEDAGÓGICOS (docs/PEDAGOGY.md):\n"
+    "- Arco narrativo: cada Bloco abre com uma PROBLEMATIZAÇÃO (situação-problema concreta "
+    "que gera necessidade de aprender) e FECHA com um Resumo do bloco que RETOMA e RESOLVE "
+    "explicitamente essa mesma situação. O conteúdo no meio constrói a ponte entre os dois.\n"
+    "- Objetivos observáveis: use verbos de ação mensuráveis (Bloom: identificar, explicar, "
+    "aplicar, analisar). Evite 'entender'/'saber' (não observáveis).\n"
+    "- Conteúdo autocontido, progressivo (do concreto ao abstrato), com exemplos.\n"
+    "- QUALIDADE DE QUESTÕES (vale para diagnóstico e avaliativo):\n"
+    "  • exatamente UMA alternativa correta; enunciado claro e sem ambiguidade;\n"
+    "  • distratores plausíveis (erros comuns reais), nunca absurdos ou redundantes;\n"
+    "  • NÃO use 'todas as anteriores' / 'nenhuma das anteriores';\n"
+    "  • evite negações no enunciado (e se usar, destaque); alternativas de tamanho similar;\n"
+    "  • a posição da resposta correta deve variar (não concentre no índice 0);\n"
+    "  • diagnóstico cobre PRÉ-REQUISITOS + conceitos-alvo em dificuldade crescente;\n"
+    "  • avaliativo mede os OBJETIVOS do bloco em nível de APLICAÇÃO (não memorização)."
 )
 
 
@@ -130,8 +145,12 @@ class AuthoringAgent:
     async def propose_objectives(self, context: str) -> dict:
         """Propose learning objectives (Curation Gate — educator edits/approves)."""
         prompt = (
-            "Com base no contexto educacional a seguir, proponha um objetivo GERAL e de 3 a 5 "
-            f"objetivos ESPECÍFICOS de aprendizagem.\n\nContexto:\n{context}"
+            "Com base no contexto educacional a seguir, proponha UM objetivo GERAL e de 3 a 5 "
+            "objetivos ESPECÍFICOS de aprendizagem.\n"
+            "REGRAS: cada objetivo começa com um verbo de ação observável (identificar, explicar, "
+            "aplicar, analisar, comparar, calcular...). NÃO use 'entender', 'saber' ou 'conhecer'. "
+            "Cada específico deve ser avaliável por uma questão. O geral resume a competência do todo.\n\n"
+            f"Contexto:\n{context}"
         )
         out: ObjectivesOut = await self._run_schema(prompt, ObjectivesOut)
         return out.model_dump()
@@ -140,7 +159,10 @@ class AuthoringAgent:
         """Derive the Summary topics — each becomes a Block (Curation Gate)."""
         prompt = (
             "Com base no contexto e nos objetivos, proponha os TÓPICOS da trilha — cada tópico "
-            "vira um Bloco de microaprendizagem. Gere de 4 a 8 tópicos coerentes e ordenados.\n\n"
+            "vira um Bloco de microaprendizagem. Gere de 4 a 8 tópicos.\n"
+            "REGRAS: ordene em sequência de aprendizagem (pré-requisitos antes dos dependentes; "
+            "do concreto/fundamental ao avançado). Cada tópico é autocontido e cobre uma ideia "
+            "central. Os tópicos juntos devem cobrir todos os objetivos, sem sobreposição.\n\n"
             f"Contexto:\n{context}\n\nObjetivos:\n{objectives}"
         )
         out: TopicsOut = await self._run_schema(prompt, TopicsOut)
@@ -169,12 +191,25 @@ class AuthoringAgent:
           "block_summary": {{"titulo": "Resumo do bloco", "conteudo": "resumo pós-prova"}}
         }}
 
-        REGRAS:
+        REGRAS DE ESTRUTURA:
         - "diagnostico.perguntas": ENTRE 20 e 30 questões (nunca menos que 20).
-        - "conteudo": 3 a 6 páginas auto-contidas.
+        - "conteudo": 3 a 6 páginas auto-contidas, em progressão (do concreto ao abstrato).
         - "avaliativo.perguntas": EXATAMENTE 10 questões.
         - "resposta" é o índice (0-based) da alternativa correta.
         - NÃO use blocos de código markdown. Apenas o objeto JSON.
+
+        REGRAS DE ARCO NARRATIVO:
+        - "problematizacao": uma situação-problema concreta e específica do mundo real que
+          torne o tópico necessário (o "gancho"). Nada genérico.
+        - "block_summary": RETOME explicitamente a situação da problematização e mostre como
+          o conteúdo a resolve — feche o arco que você abriu.
+
+        REGRAS DE QUALIDADE DAS QUESTÕES (diagnóstico e avaliativo):
+        - exatamente UMA correta; 4 alternativas; distratores plausíveis (erros comuns reais).
+        - PROIBIDO "todas as anteriores" / "nenhuma das anteriores".
+        - VARIE a posição da resposta correta entre as questões (não use sempre 0).
+        - diagnóstico: cobre pré-requisitos + alvo, dificuldade crescente.
+        - avaliativo: mede os OBJETIVOS em nível de aplicação (não memorização literal).
         """
         return _extract_json(await self._run_text(prompt))
 
