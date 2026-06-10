@@ -10,6 +10,20 @@ axios.interceptors.request.use((config) => {
   return config;
 });
 
+// On 401, clear the stale session and redirect to login.
+axios.interceptors.response.use(
+  (r) => r,
+  (err) => {
+    if (err?.response?.status === 401 && !window.location.pathname.startsWith("/login")) {
+      localStorage.removeItem("user");
+      localStorage.removeItem("access_token");
+      localStorage.removeItem("refresh_token");
+      window.location.href = "/login";
+    }
+    return Promise.reject(err);
+  }
+);
+
 export function storeSession({ user, access_token, refresh_token }) {
   if (user) localStorage.setItem("user", JSON.stringify(user));
   if (access_token) localStorage.setItem("access_token", access_token);

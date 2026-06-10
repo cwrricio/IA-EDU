@@ -12,7 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 JWT_SECRET = os.getenv("JWT_SECRET", "dev-insecure-change-me")
 JWT_ALGO = "HS256"
-ACCESS_TTL = timedelta(minutes=30)
+ACCESS_TTL = timedelta(hours=8)
 REFRESH_TTL = timedelta(days=7)
 
 _ph = PasswordHasher()

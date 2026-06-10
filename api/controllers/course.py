@@ -1,5 +1,6 @@
 # api/controllers/courses.py
 from fastapi import APIRouter, HTTPException, Depends
+from services.auth import get_current_user, require_role
 from services.db_service import DatabaseService
 
 router = APIRouter(prefix="/api", tags=["courses"])
@@ -41,9 +42,8 @@ async def get_course(course_id: str):
 # Certifique-se de que o endpoint de progresso do curso esteja salvando o conteúdo completo
 
 @router.post("/courses/progress")
-async def save_course_progress(data: dict):
-    # Extract data from request
-    user_id = data.get("user_id")
+async def save_course_progress(data: dict, user: dict = Depends(get_current_user)):
+    user_id = str(user["id"])
     course_id = data.get("course_id")
     step = data.get("step")
     content = data.get("content")
@@ -59,7 +59,7 @@ async def save_course_progress(data: dict):
 
 
 @router.delete("/courses/{course_id}")
-async def delete_course(course_id: str):
+async def delete_course(course_id: str, _user: dict = Depends(require_role("educator"))):
     """Delete a course by ID."""
     try:
         result = DatabaseService.delete_course(course_id)
@@ -72,7 +72,7 @@ async def delete_course(course_id: str):
         raise HTTPException(status_code=500, detail=str(e))
 
 @router.post("/update-course-metadata")
-async def update_course_metadata(data: dict):
+async def update_course_metadata(data: dict, _user: dict = Depends(require_role("educator"))):
     try:
         course_id = data.get("course_id")
         title = data.get("title")
@@ -119,7 +119,7 @@ async def update_course_metadata(data: dict):
         raise HTTPException(status_code=500, detail=f"Erro interno: {str(e)}")
 
 @router.post("/update-course")
-async def update_course(data: dict):
+async def update_course(data: dict, _user: dict = Depends(require_role("educator"))):
     """Update a course with all fields including icon."""
     try:
         # Extrair o ID do curso
