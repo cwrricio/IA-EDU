@@ -39,8 +39,12 @@ volume to re-apply: `docker compose down -v`).
 | 8 | Migrate front to the new design system | #17–#22 | **done**: #17, #18 Login, #19 Home, #20 Block Player, #21 full (Perfil/Trilhas/Geração/Canva/Monitorar), #22 Source upload+MinIO+DB |
 | 9 | Canva editing + AI images | #8, #9 | **done via TDD** (94 tests): full Base-Version editing (bullets + quiz); image gen on educator key -> MinIO |
 
-Other issues on the board: #16 prototype (**done**), #23 pedagogy review (open).
-Cleanup owed: delete `pages/_prototype/` + `/ui` showcase now screens are migrated.
+| 10 | Pedagogy review of generated content | #23 | **done**: prompts encode narrative arc + question-quality criteria; `docs/PEDAGOGY.md` guidelines |
+
+Other issues on the board: #16 prototype (**done**). Front cleanup **done** (throwaway
+prototype, `/ui` showcase, and the entire old front removed; bundle JS 528->365kB).
+Remaining polish (not blocking): #12 image-ON *during regeneration* (read-side done),
+and a deep prune of now-orphaned legacy component dirs (tree-shaken out of the bundle).
 
 ## Done so far
 
