@@ -32,10 +32,25 @@ export default function EditorPage() {
     setDirty(true);
   };
 
+  // bullet helpers (non-quiz slides)
+  const setBullet = (i, v) => update("bullets", (cur.bullets || []).map((b, j) => (j === i ? v : b)));
+  const addBullet = () => update("bullets", [...(cur.bullets || []), ""]);
+  const rmBullet = (i) => update("bullets", (cur.bullets || []).filter((_, j) => j !== i));
+
+  // quiz helpers (quiz slides)
+  const setQ = (qi, patch) => update("quiz", { ...cur.quiz, questions: cur.quiz.questions.map((q, j) => (j === qi ? { ...q, ...patch } : q)) });
+  const setAlt = (qi, ai, v) => setQ(qi, { alternatives: cur.quiz.questions[qi].alternatives.map((a, j) => (j === ai ? { ...a, body: v } : a)) });
+
   const publish = async () => {
     setSaving(true);
     try {
-      await api.saveBlockSlides(blockId, slides.map((s) => ({ id: s.id, title: s.title, body: s.body })));
+      await api.saveBlockSlides(blockId, slides.map((s) => ({
+        id: s.id, title: s.title, body: s.body,
+        bullets: Array.isArray(s.bullets) ? s.bullets : undefined,
+        quiz: s.quiz ? { questions: s.quiz.questions.map((q) => ({
+          id: q.id, body: q.body, answer_index: q.answer_index, alternatives: q.alternatives,
+        })) } : undefined,
+      })));
       setDirty(false);
       setStatus({ kind: "ok", text: "Versão-base publicada ✓" });
       setTimeout(() => setStatus(null), 3000);
@@ -85,9 +100,23 @@ export default function EditorPage() {
             <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", color: t.blueBtn, marginBottom: 10 }}>{STAGE_LABEL[cur.stage_type] || cur.stage_type}</div>
             <div style={{ fontSize: 26, fontWeight: 700, color: t.text, marginBottom: 14 }}>{cur.title || "Sem título"}</div>
             {isQuiz
-              ? <div style={{ color: t.muted, fontSize: 15 }}>As questões do quiz são editadas na regeneração/autoria. Aqui você ajusta o título.</div>
+              ? <div style={{ display: "grid", gap: 14 }}>
+                  <div style={{ color: t.muted, fontSize: 13 }}>{cur.quiz?.questions?.length || 0} questões · a resposta correta aparece destacada</div>
+                  {(cur.quiz?.questions || []).map((q, qi) => (
+                    <div key={q.id} style={{ borderTop: `1px solid ${t.line}`, paddingTop: 10 }}>
+                      <div style={{ fontSize: 14.5, fontWeight: 600, marginBottom: 6 }}>{qi + 1}. {q.body || "(sem enunciado)"}</div>
+                      <div style={{ display: "grid", gap: 4 }}>
+                        {(q.alternatives || []).map((a) => (
+                          <div key={a.position} style={{ fontSize: 13.5, color: a.position === q.answer_index ? t.blueBtn : t.muted, fontWeight: a.position === q.answer_index ? 700 : 400 }}>
+                            {a.position === q.answer_index ? "✓ " : "○ "}{a.body}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               : <p style={{ fontSize: 16, lineHeight: 1.6, color: t.text, whiteSpace: "pre-wrap" }}>{cur.body || "(sem conteúdo)"}</p>}
-            {Array.isArray(cur.bullets) && cur.bullets.length > 0 && (
+            {!isQuiz && Array.isArray(cur.bullets) && cur.bullets.length > 0 && (
               <ul style={{ fontSize: 15, lineHeight: 1.7, color: t.muted, marginTop: 10, paddingLeft: 20 }}>{cur.bullets.map((b, i) => <li key={i}>{typeof b === "string" ? b : b.text || JSON.stringify(b)}</li>)}</ul>
             )}
           </div>
@@ -103,8 +132,42 @@ export default function EditorPage() {
             <>
               <label style={{ fontSize: 13, color: t.muted }}>Conteúdo</label>
               <textarea value={cur.body || ""} onChange={(e) => update("body", e.target.value)}
-                style={{ width: "100%", boxSizing: "border-box", marginTop: 5, minHeight: 220, resize: "vertical", border: `1px solid ${t.line}`, borderRadius: 8, padding: "9px 11px", fontSize: 14, background: t.surfaceAlt, color: t.text, fontFamily: "inherit", lineHeight: 1.5 }} />
+                style={{ width: "100%", boxSizing: "border-box", marginTop: 5, minHeight: 160, resize: "vertical", border: `1px solid ${t.line}`, borderRadius: 8, padding: "9px 11px", fontSize: 14, background: t.surfaceAlt, color: t.text, fontFamily: "inherit", lineHeight: 1.5 }} />
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "16px 0 6px" }}>
+                <label style={{ fontSize: 13, color: t.muted }}>Tópicos (bullets)</label>
+                <button onClick={addBullet} style={{ border: 0, background: "transparent", color: t.blueBtn, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>+ Adicionar</button>
+              </div>
+              <div style={{ display: "grid", gap: 6 }}>
+                {(cur.bullets || []).map((b, i) => (
+                  <div key={i} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    <input value={typeof b === "string" ? b : (b.text || "")} onChange={(e) => setBullet(i, e.target.value)}
+                      style={{ flex: 1, boxSizing: "border-box", border: `1px solid ${t.line}`, borderRadius: 8, padding: "7px 10px", fontSize: 13.5, background: t.surfaceAlt, color: t.text }} />
+                    <button onClick={() => rmBullet(i)} style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 17 }}>×</button>
+                  </div>
+                ))}
+              </div>
             </>
+          )}
+          {isQuiz && (
+            <div style={{ display: "grid", gap: 16 }}>
+              {(cur.quiz?.questions || []).map((q, qi) => (
+                <div key={q.id} style={{ borderTop: `1px solid ${t.line}`, paddingTop: 12 }}>
+                  <label style={{ fontSize: 12, color: t.muted, fontWeight: 600 }}>Questão {qi + 1}</label>
+                  <textarea value={q.body || ""} onChange={(e) => setQ(qi, { body: e.target.value })}
+                    style={{ width: "100%", boxSizing: "border-box", marginTop: 5, minHeight: 50, resize: "vertical", border: `1px solid ${t.line}`, borderRadius: 8, padding: "7px 10px", fontSize: 13.5, background: t.surfaceAlt, color: t.text, fontFamily: "inherit" }} />
+                  <div style={{ display: "grid", gap: 5, marginTop: 7 }}>
+                    {(q.alternatives || []).map((a, ai) => (
+                      <div key={a.position} style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                        <input type="radio" name={`correct-${q.id}`} checked={a.position === q.answer_index}
+                          onChange={() => setQ(qi, { answer_index: a.position })} title="Marcar como correta" style={{ cursor: "pointer" }} />
+                        <input value={a.body || ""} onChange={(e) => setAlt(qi, ai, e.target.value)}
+                          style={{ flex: 1, boxSizing: "border-box", border: `1px solid ${a.position === q.answer_index ? t.blueBtn : t.line}`, borderRadius: 7, padding: "6px 9px", fontSize: 13, background: t.surfaceAlt, color: t.text }} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>

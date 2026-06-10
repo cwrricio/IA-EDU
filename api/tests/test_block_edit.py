@@ -49,3 +49,66 @@ def test_block_edit_requires_owner(scenario):
 def test_block_edit_requires_educator(scenario):
     learner = create_access_token({"id": scenario["learner"], "role": "learner", "email": "l@l"})
     assert client.get(f"/api/blocks/{scenario['block']}", headers=_auth(learner)).status_code == 403
+
+
+# --- #8 full Canva editing: bullets + quiz questions ---
+
+def test_get_block_slides_includes_quiz_with_answer_key(scenario):
+    """The educator view DOES include answer_index (unlike the learner view)."""
+    got = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    quiz_slides = [s for s in got["slides"] if s.get("quiz")]
+    assert quiz_slides, "expected at least one quiz slide"
+    q0 = quiz_slides[0]["quiz"]["questions"][0]
+    assert "answer_index" in q0  # educator sees the key
+    assert "alternatives" in q0 and len(q0["alternatives"]) == 4
+
+
+def test_put_block_slides_saves_bullets(scenario):
+    got = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    slide_id = got["slides"][0]["id"]
+    r = client.put(f"/api/blocks/{scenario['block']}/slides",
+                   json={"slides": [{"id": slide_id, "title": "T", "body": "B",
+                                     "bullets": ["um", "dois", "três"]}]},
+                   headers=_auth(_ed(scenario)))
+    assert r.status_code == 200
+    re_got = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    saved = next(s for s in re_got["slides"] if s["id"] == slide_id)
+    assert saved["bullets"] == ["um", "dois", "três"]
+
+
+def test_put_block_slides_saves_quiz_question_edits(scenario):
+    got = client.get(f"/api/blocks/{scenario['block']}", headers=_auth(_ed(scenario))).json()
+    quiz_slide = next(s for s in got["slides"] if s.get("quiz"))
+    q = quiz_slide["quiz"]["questions"][0]
+    payload = {
+        "id": quiz_slide["id"],
+        "title": quiz_slide["title"],
+        "quiz": {"questions": [{
+            "id": q["id"],
+            "body": "Pergunta editada?",
+            "answer_index": 2,
+            "alternatives": [
+                {"position": 0, "body": "alt0"}, {"position": 1, "body": "alt1"},
+                {"position": 2, "body": "alt2-correta"}, {"position": 3, "body": "alt3"},
+            ],
+        }]},
+    }
+    r = client.put(f"/api/blocks/{scenario['block']}/slides",
+                   json={"slides": [payload]}, headers=_auth(_ed(scenario)))
+    assert r.status_code == 200
+    with engine.connect() as c:
+        row = c.execute(text("SELECT body, answer_index FROM questions WHERE id=:q"),
+                        {"q": q["id"]}).mappings().first()
+    assert row["body"] == "Pergunta editada?"
+    assert row["answer_index"] == 2
+    with engine.connect() as c:
+        alt = c.execute(text("SELECT body FROM alternatives WHERE question_id=:q AND position=2"),
+                        {"q": q["id"]}).scalar()
+    assert alt == "alt2-correta"
+
+
+def test_put_quiz_edit_rejects_non_owner(scenario):
+    intruder = create_access_token({"id": 999999, "role": "educator", "email": "x@x"})
+    r = client.put(f"/api/blocks/{scenario['block']}/slides",
+                   json={"slides": [{"id": 1, "title": "x"}]}, headers=_auth(intruder))
+    assert r.status_code == 403

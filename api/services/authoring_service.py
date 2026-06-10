@@ -106,7 +106,9 @@ def get_path_detail(path_id: int):
 
 
 def get_block_slides(block_id: int):
-    """A Block's slides (editable Base Version) for the educator. None if missing."""
+    """A Block's slides (editable Base Version) for the educator. Includes quiz
+    questions WITH the answer key (answer_index) — the educator may see/edit it,
+    unlike the learner view. None if missing."""
     with engine.connect() as conn:
         block = conn.execute(text(
             "SELECT id, title FROM blocks WHERE id=:b"), {"b": block_id}).mappings().first()
@@ -115,23 +117,74 @@ def get_block_slides(block_id: int):
         slides = conn.execute(text(
             """SELECT id, sort_order, stage_type, title, body, bullets
                FROM slides WHERE block_id=:b ORDER BY sort_order"""), {"b": block_id}).mappings().all()
-    return {"block": dict(block), "slides": [dict(s) for s in slides]}
+
+        out = []
+        for s in slides:
+            slide = dict(s)
+            quiz = conn.execute(text(
+                "SELECT id, kind FROM quizzes WHERE slide_id=:s"), {"s": s["id"]}).mappings().first()
+            if quiz:
+                questions = []
+                for q in conn.execute(text(
+                    "SELECT id, body, answer_index FROM questions WHERE quiz_id=:q ORDER BY sort_order"),
+                        {"q": quiz["id"]}).mappings().all():
+                    alts = conn.execute(text(
+                        "SELECT position, body FROM alternatives WHERE question_id=:q ORDER BY position"),
+                        {"q": q["id"]}).mappings().all()
+                    questions.append({"id": q["id"], "body": q["body"],
+                                      "answer_index": q["answer_index"],
+                                      "alternatives": [dict(a) for a in alts]})
+                slide["quiz"] = {"kind": quiz["kind"], "questions": questions}
+            else:
+                slide["quiz"] = None
+            out.append(slide)
+    return {"block": dict(block), "slides": out}
 
 
 def save_block_slides(block_id: int, slides):
-    """Persist edited slide title/body (the Base Version). Only the given slide ids,
-    scoped to this block. Returns how many were updated."""
-    n = 0
+    """Persist edited Base Version: slide title/body/bullets and, for quiz slides,
+    the question body / answer key / alternatives. Scoped to this block (a question
+    is only updated if it belongs to a quiz on a slide in this block). Returns counts."""
+    import json as _json
+
+    updated_slides = 0
+    updated_questions = 0
     with engine.begin() as conn:
         for s in slides or []:
             if "id" not in s:
                 continue
-            r = conn.execute(text(
-                """UPDATE slides SET title=:t, body=:b
-                   WHERE id=:id AND block_id=:blk"""),
-                {"t": s.get("title"), "b": s.get("body"), "id": s["id"], "blk": block_id})
-            n += r.rowcount
-    return {"updated": n}
+            fields = {"t": s.get("title"), "b": s.get("body"), "id": s["id"], "blk": block_id}
+            if "bullets" in s:
+                fields["bul"] = _json.dumps(s["bullets"]) if s["bullets"] is not None else None
+                r = conn.execute(text(
+                    "UPDATE slides SET title=:t, body=:b, bullets=CAST(:bul AS JSONB) "
+                    "WHERE id=:id AND block_id=:blk"), fields)
+            else:
+                r = conn.execute(text(
+                    "UPDATE slides SET title=:t, body=:b WHERE id=:id AND block_id=:blk"), fields)
+            updated_slides += r.rowcount
+
+            quiz = s.get("quiz")
+            if quiz and quiz.get("questions"):
+                for q in quiz["questions"]:
+                    if "id" not in q:
+                        continue
+                    # Ownership: the question must belong to a quiz on a slide in this block.
+                    rq = conn.execute(text(
+                        """UPDATE questions SET body=:body, answer_index=:ai
+                           WHERE id=:qid AND quiz_id IN (
+                               SELECT qz.id FROM quizzes qz
+                               JOIN slides sl ON sl.id = qz.slide_id
+                               WHERE sl.block_id = :blk)"""),
+                        {"body": q.get("body", ""), "ai": int(q.get("answer_index", 0) or 0),
+                         "qid": q["id"], "blk": block_id})
+                    if rq.rowcount:
+                        updated_questions += 1
+                        for alt in q.get("alternatives", []) or []:
+                            conn.execute(text(
+                                "UPDATE alternatives SET body=:b WHERE question_id=:q AND position=:p"),
+                                {"b": alt.get("body", ""), "q": q["id"], "p": alt.get("position")})
+    return {"updated": updated_slides, "updated_questions": updated_questions}
 
 
 def create_source(filename: str, storage_ref: str, course_id: int = None) -> int:
