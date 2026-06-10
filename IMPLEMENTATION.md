@@ -257,12 +257,23 @@ Image plumbing **#9** (authoring image toggle → MinIO) unblocks the #12 image-
 - **Share/access (#12/#11)**: `/login?code=` auto-joins and lands in the trail; richer
   multi-line WhatsApp message (URL auto-links). Join URL uses `window.location.origin`.
 
-## Still open from batch 2 (not started)
-- #12 (null-answer policy toggle + reflect blank/correct/incorrect), #13 (Monitorar per-trail
-  drill-down + per-attempt per-question answers — needs storing selected answers per Attempt),
-  #14 (editor/geração: drag&drop fix, PDF/loader, resumo destaque, objetivos cortados, voltar
-  consistente), #15 (canvas same design-system as final slides + callout modals + Del/Ctrl+Z
-  shortcuts + optimization — **BLOCKED: needs the reference image re-shared**).
+## Batch 2 — editor/canvas/dashboards (branch `grill`, 144 tests)
+- **#14 geração/editor**: drag&drop file upload + grip-handle topic reorder; spinners
+  (PDF analysis + block generation); prominent analyzed-material summary card; auto-growing
+  textareas for objectives/topics (no truncation); explicit back-button labels.
+- **#15 canvas**: `slides.callouts` (JSONB) — AI generates Revise/Aprofunde callouts per
+  content page, rendered for the learner as the reference's "dois bloquinhos" and editable in
+  the editor (CalloutEditor). Add/delete slides in the canvas (POST/DELETE endpoints). Editor
+  shortcuts: Del removes the selected element, Ctrl/Cmd+Z undoes. (Remaining polish: styled
+  canvas defaults + perf tuning.)
+- **#13/#21 dashboards**: `attempts.answers`/`answer_key` (JSONB) store per-question answers;
+  `path_attempt_detail` + `GET /my/paths/{id}/detail` power a Monitorar "Ver detalhe →" modal
+  (learner → block → attempt → question grid ✓/✕/·).
+- **#12/#20 blank policy**: `learning_paths.allow_blank_answers` (educator toggle); the player
+  enforces it (`allowBlank`), and blanks are counted distinctly in the dashboard.
+- **#16/#11 share/access**: `/login?code=` lands straight in the trail; richer WhatsApp message.
+- **#10/#11/#13/#14/#16/#17/#18/#19/#22 runtime**: stage order fix, diagnostic feedback,
+  once-only diagnostic + resume, keyboard quiz nav, white theme toggle, disclaimer removed.
 
 ## Known cleanup owed (not blocking)
 - Pre-existing React "unique key" warning in `pages/monitorar` `PorTrilha` (not touched this batch).
