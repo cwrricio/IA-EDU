@@ -91,16 +91,23 @@ export function BgShapes() {
   );
 }
 
-// underline tabs — `tabs` is [value, label][]; controlled via `value`/`onChange`
+// segmented tabs — `tabs` is [value, label][]; controlled via `value`/`onChange`.
+// A rounded track with a raised "pill" on the active tab, in the blue identity.
 export function Tabs({ tabs, value, onChange }) {
   const { t } = useTheme();
   return (
-    <div style={{ display: "inline-flex", gap: 36, borderBottom: `2px solid ${t.line}` }}>
+    <div style={{ display: "inline-flex", gap: 4, padding: 4, borderRadius: 12, background: t.surfaceAlt, border: `1px solid ${t.line}` }}>
       {tabs.map(([k, label]) => {
         const on = k === value;
         return (
           <button key={k} onClick={() => onChange && onChange(k)}
-            style={{ border: 0, background: "transparent", cursor: "pointer", fontSize: 17, fontWeight: on ? 700 : 500, color: on ? t.text : t.muted, padding: "0 0 12px", marginBottom: -2, borderBottom: `3px solid ${on ? t.orange : "transparent"}`, fontFamily: "inherit" }}>
+            style={{
+              border: 0, cursor: "pointer", fontSize: 14.5, fontWeight: on ? 700 : 500,
+              color: on ? t.blueBtn : t.muted, padding: "9px 20px", borderRadius: 9,
+              background: on ? t.surface : "transparent",
+              boxShadow: on ? (t.dark ? "0 1px 4px rgba(0,0,0,.35)" : "0 1px 4px rgba(47,150,223,.18)") : "none",
+              transition: "all .15s ease", fontFamily: "inherit",
+            }}>
             {label}
           </button>
         );

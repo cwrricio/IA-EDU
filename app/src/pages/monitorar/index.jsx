@@ -109,7 +109,7 @@ function PorAluno({ learners, t }) {
       <div style={{ overflowX: "auto" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead>
-            <tr style={{ borderBottom: `2px solid ${t.line}` }}>
+            <tr style={{ borderBottom: `1px solid ${t.line}`, background: t.surfaceAlt }}>
               {["Aluno", "Trilha", "Status", "Progresso"].map(h => (
                 <th key={h} style={{ textAlign: "left", padding: "12px 20px", fontSize: 12, fontWeight: 700, color: t.muted, textTransform: "uppercase", letterSpacing: ".05em" }}>{h}</th>
               ))}
