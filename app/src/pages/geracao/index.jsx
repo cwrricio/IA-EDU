@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../../services/api";
 import EducatorShell from "../../components/EducatorShell";
+import ShareTrail from "../../components/ShareTrail";
 import { useTheme, Card, Button, Switch, Icon, ICONS } from "../../ui";
 
 const STEPS = ["Materiais", "Objetivos", "Tópicos", "Blocos", "Publicar"];
@@ -44,6 +45,7 @@ export default function GeracaoPage() {
   const [topics, setTopics] = useState([]);         // editable lines
   const [drag, setDrag] = useState(null);
   const [blocks, setBlocks] = useState(null);
+  const [published, setPublished] = useState(null);   // {code} after publishing
 
   // Resume an existing draft: load its detail + blocks and jump to the furthest stage.
   useEffect(() => {
@@ -154,7 +156,7 @@ export default function GeracaoPage() {
 
   const publish = async () => {
     setBusy(true);
-    try { await api.publishPath(pathId); flash("ok", "Trilha publicada!"); setTimeout(() => navigate("/trilhas"), 800); }
+    try { const r = await api.publishPath(pathId); setPublished({ code: r.access_code }); flash("ok", "Trilha publicada!"); }
     catch (e) { err(e, "Erro ao publicar."); } finally { setBusy(false); }
   };
 
@@ -252,17 +254,31 @@ export default function GeracaoPage() {
             </>
           )}
 
-          {step === 4 && (
+          {step === 4 && !published && (
             <div style={{ textAlign: "center", padding: "10px 0" }}>
               <h2 style={{ fontSize: 20, fontWeight: 700, margin: "0 0 8px" }}>Publicar trilha</h2>
-              <p style={{ color: t.muted, fontSize: 15, margin: "0 0 4px" }}>Ao publicar, a versão-base fica disponível para as turmas.</p>
+              <p style={{ color: t.muted, fontSize: 15, margin: "0 0 4px" }}>Ao publicar, a versão-base fica disponível e os alunos podem entrar com um código.</p>
               <p style={{ color: t.muted, fontSize: 14, margin: "0 0 20px" }}>{objectives.filter(Boolean).length} objetivos · {topics.filter(Boolean).length} tópicos · {blocks?.length || 0} blocos</p>
               <Button onClick={publish}>{busy ? "Publicando…" : "Publicar trilha ✓"}</Button>
             </div>
           )}
+          {step === 4 && published && (
+            <div style={{ padding: "4px 0" }}>
+              <div style={{ textAlign: "center", marginBottom: 18 }}>
+                <div style={{ fontSize: 40, marginBottom: 6 }}>🎉</div>
+                <h2 style={{ fontSize: 20, fontWeight: 700, margin: "0 0 6px" }}>Trilha publicada!</h2>
+                <p style={{ color: t.muted, fontSize: 14.5, margin: 0 }}>Compartilhe o código com seus alunos.</p>
+              </div>
+              <ShareTrail code={published.code} title={title} />
+              <div style={{ display: "flex", justifyContent: "center", gap: 10, marginTop: 18 }}>
+                <Button variant="ghost" onClick={() => navigate(`/trilhas/${pathId}/acompanhamento`)}>Ver acompanhamento</Button>
+                <Button onClick={() => navigate("/trilhas")}>Concluir</Button>
+              </div>
+            </div>
+          )}
         </Card>
 
-        <div style={{ marginTop: 18, display: "flex", justifyContent: "space-between" }}>
+        <div style={{ marginTop: 18, display: published ? "none" : "flex", justifyContent: "space-between" }}>
           <Button variant="ghost" onClick={() => (step === 0 ? navigate("/trilhas") : setStep(step - 1))}>← Voltar</Button>
           {step === 0 && <Button onClick={startPath}>{busy ? "…" : "Continuar"}</Button>}
           {step === 1 && <Button onClick={saveObjectives}>{busy ? "Salvando…" : "Salvar e continuar"}</Button>}

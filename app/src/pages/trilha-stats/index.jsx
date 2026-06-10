@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import EducatorShell from "../../components/EducatorShell";
+import ShareTrail from "../../components/ShareTrail";
 import { useTheme, Card, Button } from "../../ui";
 
 const BAND_COLOR = { alta: "#1f9d6b", regular: "#f59e0b", dificuldade: "#ef4444", undiagnosed: "#9ca3af" };
@@ -31,12 +32,14 @@ export default function TrilhaStatsPage() {
   const navigate = useNavigate();
   const [path, setPath] = useState(undefined);   // undefined=loading, null=not found
   const [briefings, setBriefings] = useState([]);
+  const [share, setShare] = useState(null);
 
   useEffect(() => {
     api.getClassStats()
       .then((stats) => setPath(stats.find((p) => String(p.path_id) === String(pathId)) || null))
       .catch(() => setPath(null));
     api.getMyBriefings().then((b) => setBriefings(b.filter((x) => String(x.path_id ?? "") === String(pathId)))).catch(() => {});
+    api.getPathShare(pathId).then(setShare).catch(() => {});
   }, [pathId]);
 
   const resolveBriefing = async (id) => { await api.resolveBriefing(id).catch(() => {}); setBriefings((p) => p.filter((b) => b.id !== id)); };
@@ -45,18 +48,21 @@ export default function TrilhaStatsPage() {
     <EducatorShell active="Gerenciar Trilhas">
       <div style={{ padding: "24px 40px 48px" }}>
         <Button variant="ghost" onClick={() => navigate("/trilhas")} style={{ marginBottom: 14 }}>← Trilhas</Button>
+
+        <h1 style={{ fontSize: 26, fontWeight: 700, margin: 0 }}>{path?.path_title || share?.path_title || "Trilha"}</h1>
+        <p style={{ color: t.muted, fontSize: 15, margin: "6px 0 18px" }}>
+          {path ? `${path.learner_count} aluno(s) · ${path.blocks.length} blocos · ` : ""}acompanhamento de desempenho
+        </p>
+
+        {share?.access_code && <div style={{ marginBottom: 22 }}><ShareTrail code={share.access_code} title={share.path_title} /></div>}
+
         {path === undefined ? <Card style={{ padding: 40, textAlign: "center", color: t.muted }}>Carregando…</Card>
           : path === null ? (
             <Card style={{ padding: 40, textAlign: "center", color: t.muted }}>
-              Esta trilha ainda não tem turmas/alunos para acompanhar.
+              Ainda não há alunos nesta trilha. Compartilhe o código acima para que entrem.
             </Card>
           ) : (
             <>
-              <h1 style={{ fontSize: 26, fontWeight: 700, margin: 0 }}>{path.path_title}</h1>
-              <p style={{ color: t.muted, fontSize: 15, margin: "6px 0 22px" }}>
-                {path.learner_count} aluno(s) · {path.blocks.length} blocos · acompanhamento de desempenho
-              </p>
-
               {briefings.length > 0 && (
                 <div style={{ marginBottom: 24 }}>
                   <h2 style={{ fontSize: 15, fontWeight: 700, color: "#b45309", margin: "0 0 10px" }}>Alertas do Macro Agente ({briefings.length})</h2>
