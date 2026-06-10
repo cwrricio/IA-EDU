@@ -1,9 +1,9 @@
 """Catalog endpoints (#19): the caller's own Paths (educator) / enrolled Paths
 (learner). Identity from the JWT (ADR-0013)."""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Body, Depends
 
 from services.auth import require_role
-from services import catalog_service, monitor_service
+from services import catalog_service, monitor_service, class_service
 
 router = APIRouter(prefix="/api", tags=["catalog"])
 
@@ -21,3 +21,13 @@ async def my_enrollments(user: dict = Depends(require_role("learner"))):
 @router.get("/my/class-stats")
 async def my_class_stats(user: dict = Depends(require_role("educator"))):
     return monitor_service.class_stats(user["id"])
+
+
+@router.post("/join")
+async def join_by_code(data: dict = Body(...), user: dict = Depends(require_role("learner"))):
+    """Learner enrolls in a Trail by typing its access code (Kahoot-like)."""
+    from fastapi import HTTPException
+    result = class_service.join_by_code(user["id"], data.get("code", ""))
+    if result.get("error"):
+        raise HTTPException(status_code=404, detail=result["error"])
+    return result

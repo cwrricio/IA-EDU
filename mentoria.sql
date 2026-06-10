@@ -200,6 +200,7 @@ CREATE TABLE classes (
     title            TEXT         NOT NULL,         -- e.g. "Redes 2026/1"
     term             TEXT,
     status           class_status NOT NULL DEFAULT 'active',
+    access_code      TEXT         UNIQUE,            -- Kahoot-like join code (students enter it)
     created_by       BIGINT       NOT NULL REFERENCES users(id),
     created_at       TIMESTAMPTZ  NOT NULL DEFAULT now()
 );

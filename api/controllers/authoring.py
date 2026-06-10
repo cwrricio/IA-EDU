@@ -119,7 +119,24 @@ async def save_topics(path_id: int, data: dict = Body(...), user: dict = Depends
 @router.post("/paths/{path_id}/publish")
 async def publish_path(path_id: int, user: dict = Depends(require_role("educator"))):
     _require_path_owner(path_id, user)
-    return authoring_service.publish_path(path_id)
+    from services import class_service
+    result = authoring_service.publish_path(path_id)
+    share = class_service.ensure_class_with_code(path_id, user["id"])  # Kahoot-like code
+    return {**result, "access_code": share["access_code"], "class_id": share["class_id"]}
+
+
+@router.get("/paths/{path_id}/share")
+async def path_share(path_id: int, user: dict = Depends(require_role("educator"))):
+    """Access code + title for sharing a Trail (educator/owner)."""
+    _require_path_owner(path_id, user)
+    from services import class_service
+    info = class_service.get_share_info(path_id)
+    if info is None:
+        raise HTTPException(status_code=404, detail="Trilha não encontrada")
+    if not info["access_code"]:  # ensure one exists on demand
+        ensured = class_service.ensure_class_with_code(path_id, user["id"])
+        info["access_code"] = ensured["access_code"]
+    return info
 
 
 @router.delete("/paths/{path_id}")
