@@ -6,8 +6,8 @@ import { currentUser, clearSession } from "../services/api";
 
 // Only migrated screens appear in the nav (no fall-through to the old front).
 // Add entries here as #21 Monitorar / #22 screens land.
-const NAV = [["Home", "home"], ["Gerenciar Trilhas", "trail"], ["Perfil", "user"]];
-const NAV_ROUTE = { "Home": "/home", "Gerenciar Trilhas": "/trilhas", "Perfil": "/perfil" };
+const NAV = [["Home", "home"], ["Gerenciar Trilhas", "trail"], ["Monitorar", "chart"], ["Perfil", "user"]];
+const NAV_ROUTE = { "Home": "/home", "Gerenciar Trilhas": "/trilhas", "Monitorar": "/monitorar", "Perfil": "/perfil" };
 
 export default function EducatorShell({ active, children }) {
   const navigate = useNavigate();

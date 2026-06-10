@@ -402,6 +402,10 @@ const api = {
   // --- catalog (#19): caller's own paths / enrolled paths, from Postgres ---
   getMyPaths: async () => (await axios.get(`${API_URL}/my/paths`)).data.paths,
   getMyEnrollments: async () => (await axios.get(`${API_URL}/my/enrollments`)).data.enrollments,
+  getClassStats: async () => (await axios.get(`${API_URL}/my/class-stats`)).data.stats,
+  getMyBriefings: async () => (await axios.get(`${API_URL}/my/briefings`)).data.briefings,
+  resolveBriefing: async (id) => (await axios.patch(`${API_URL}/briefings/${id}/resolve`)).data,
+  clusterApproaches: async () => (await axios.post(`${API_URL}/my/cluster-approaches`)).data,
 
   // --- runtime (#10/#11/#12): the learner plays a Block ---
   getPathBlocks: async (pathId) => (await axios.get(`${API_URL}/paths/${pathId}/blocks`)).data,
