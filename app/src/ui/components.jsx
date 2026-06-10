@@ -52,15 +52,17 @@ export function Tag({ kind }) {
 
 export function ThemeToggle() {
   const { t, dark, toggle } = useTheme();
-  return <button onClick={toggle} title="Alternar tema" style={{ width: 30, height: 30, borderRadius: 999, border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 15, opacity: .65 }}>{dark ? "☀" : "☾"}</button>;
+  return <button onClick={toggle} title="Alternar tema" style={{ width: 34, height: 34, borderRadius: 999, border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 16, opacity: .7, outline: "none", display: "grid", placeItems: "center" }}>{dark ? "☀" : "☾"}</button>;
 }
 
-export function RoleChip({ role = "professor", name }) {
+export function RoleChip({ role = "professor", name, avatarUrl }) {
   const { t } = useTheme();
   const prof = role === "professor";
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 12px 5px 6px", borderRadius: 999, background: t.dark ? t.surfaceAlt : "#fff", border: `1px solid ${t.line}`, fontSize: 13.5, fontWeight: 600, color: t.text }}>
-      <span style={{ width: 26, height: 26, borderRadius: 999, background: prof ? t.blueBtn : t.orange, color: "#fff", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 700 }}>{(name || "U")[0]}</span>
+      <span style={{ width: 26, height: 26, borderRadius: 999, overflow: "hidden", background: prof ? t.blueBtn : t.orange, color: "#fff", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 700, flex: "0 0 26px" }}>
+        {avatarUrl ? <img src={avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : (name || "U")[0]}
+      </span>
       {name || (prof ? "Professor" : "Aluno")} · {prof ? "Professor" : "Aluno"}
     </span>
   );

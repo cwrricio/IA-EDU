@@ -4,7 +4,7 @@
 // blue identity, rounded light-blue blocks. Quiz = ONE question per slide.
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import api, { currentUser, clearSession } from "../../services/api";
+import api, { currentUser } from "../../services/api";
 import { useTheme, FONT, Owl, Card, Button, Icon, ICONS, RoleChip, ThemeToggle, Pill } from "../../ui";
 
 const CW = 1280, CH = 720; // matches the editor canvas design space
@@ -148,6 +148,8 @@ export default function BlockPlayer() {
   const [ci, setCi] = useState(0);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
+  const [avatar, setAvatar] = useState(null);
+  useEffect(() => { api.getProfile().then((p) => setAvatar(p.avatar_url)).catch(() => {}); }, []);
 
   const load = useCallback(() => {
     api.getBlock(enrollmentId, blockId).then(setView).catch(() => setView({ error: true }));
@@ -200,7 +202,7 @@ export default function BlockPlayer() {
             <div style={{ fontSize: 12.5, opacity: .85 }}>{view?.block?.course_title || ""}</div>
           </div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}><RoleChip role="aluno" name={user.username} /><ThemeToggle /><Button variant="ghost" onClick={() => { clearSession(); navigate("/login"); }}>Sair</Button></div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}><RoleChip role="aluno" name={user.username} avatarUrl={avatar} /><ThemeToggle /></div>
       </header>
       <div style={{ flex: 1, display: "grid", placeItems: "center", padding: "26px 16px" }}>
         <div style={{ width: "100%", maxWidth: 880 }}>{children}</div>
@@ -230,7 +232,7 @@ export default function BlockPlayer() {
         <div>
           {result?.regen && (
             <div style={{ background: t.blueSoft, color: t.blueBtn, borderRadius: 12, padding: "11px 16px", fontSize: 14, marginBottom: 14 }}>
-              Nova versão com a abordagem: <b>{result.regen.approach}</b>. Revise e tente a avaliação de novo.
+              Adicionamos novas explicações (abordagem: <b>{result.regen.approach}</b>) sem remover nada. Revise o bloco do início e tente a avaliação de novo.
             </div>
           )}
           <SlideShell trail={trail} kicker="Conteúdo" current={ci + 1} total={content.length}>

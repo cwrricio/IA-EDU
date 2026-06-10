@@ -2,8 +2,8 @@
 // one opens the Block Player. Read via GET /api/paths/{id}/blocks.
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import api, { currentUser, clearSession } from "../../services/api";
-import { useTheme, FONT, Owl, Card, Button, Icon, ICONS, RoleChip, ThemeToggle } from "../../ui";
+import api, { currentUser } from "../../services/api";
+import { useTheme, FONT, Owl, Card, Icon, ICONS, RoleChip, ThemeToggle } from "../../ui";
 
 export default function BlocosPage() {
   const { t } = useTheme();
@@ -11,6 +11,8 @@ export default function BlocosPage() {
   const navigate = useNavigate();
   const user = currentUser() || {};
   const [data, setData] = useState(null);
+  const [avatar, setAvatar] = useState(null);
+  useEffect(() => { api.getProfile().then((p) => setAvatar(p.avatar_url)).catch(() => {}); }, []);
   // Per-learner blocks with status + sequential lock (#4); falls back to the path list.
   useEffect(() => {
     api.getEnrollmentBlocks(enrollmentId)
@@ -25,9 +27,8 @@ export default function BlocosPage() {
           <button onClick={() => navigate("/home")} style={{ border: 0, background: "transparent", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center" }}><Icon d={ICONS.back} size={22} /></button>
           <Owl size={34} /><div style={{ fontSize: 18, fontWeight: 700 }}>Trilha</div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <RoleChip role="aluno" name={user.username} /><ThemeToggle />
-          <Button variant="ghost" onClick={() => { clearSession(); navigate("/login"); }}>Sair</Button>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <RoleChip role="aluno" name={user.username} avatarUrl={avatar} /><ThemeToggle />
         </div>
       </header>
       <div style={{ maxWidth: 760, margin: "0 auto", padding: "28px 24px 56px" }}>

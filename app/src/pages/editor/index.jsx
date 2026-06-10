@@ -3,7 +3,7 @@
 // zoom, and drag-and-drop image upload. Saved as slides.layout (JSONB) via PUT.
 import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import api, { currentUser, clearSession } from "../../services/api";
+import api, { currentUser } from "../../services/api";
 import { useTheme, FONT, Owl, Button, Icon, ICONS, RoleChip, ThemeToggle } from "../../ui";
 import ConfirmModal from "../../components/ConfirmModal";
 
@@ -60,8 +60,11 @@ export default function EditorPage() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(null);
   const [dropping, setDropping] = useState(false);
+  const [avatar, setAvatar] = useState(null);
   const drag = useRef(null);
   const canvasRef = useRef(null);
+
+  useEffect(() => { api.getProfile().then((p) => setAvatar(p.avatar_url)).catch(() => {}); }, []);
 
   useEffect(() => {
     api.getBlockSlides(blockId).then((d) => {
@@ -179,9 +182,8 @@ export default function EditorPage() {
           <div><div style={{ fontSize: 15.5, fontWeight: 700 }}>{block.title}</div><div style={{ fontSize: 12, opacity: .9 }}>Editor de slides{dirty ? " · não salvo" : ""}</div></div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <RoleChip role="professor" name={user.username} /><ThemeToggle />
+          <RoleChip role="professor" name={user.username} avatarUrl={avatar} /><ThemeToggle />
           <Button onClick={save} style={{ opacity: saving ? 0.6 : 1 }}>{saving ? "Salvando…" : "Salvar slides"}</Button>
-          <Button variant="ghost" onClick={() => { clearSession(); navigate("/login"); }}>Sair</Button>
         </div>
       </header>
 
