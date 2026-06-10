@@ -133,7 +133,11 @@ def get_block_for_learner(enrollment_id, block_id):
     None if the Block does not exist."""
     with engine.connect() as conn:
         block = conn.execute(text(
-            "SELECT id, title, description FROM blocks WHERE id = :b"), {"b": block_id}).mappings().first()
+            """SELECT b.id, b.title, b.description, lp.title AS path_title, c.title AS course_title
+               FROM blocks b
+               JOIN learning_paths lp ON lp.id = b.learning_path_id
+               JOIN courses c ON c.id = lp.course_id
+               WHERE b.id = :b"""), {"b": block_id}).mappings().first()
         if not block:
             return None
         state = conn.execute(text(
