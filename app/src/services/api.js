@@ -400,6 +400,17 @@ const api = {
     (await axios.post(`${API_URL}/image-prefs`, { generate_images })).data,
 
   // --- catalog (#19): caller's own paths / enrolled paths, from Postgres ---
+  // --- profile / notifications / performance (self-service) ---
+  getProfile: async () => (await axios.get(`${API_URL}/me/profile`)).data,
+  updateProfile: async (data) => (await axios.patch(`${API_URL}/me/profile`, data)).data,
+  uploadAvatar: async (file) => {
+    const fd = new FormData(); fd.append("file", file);
+    return (await axios.post(`${API_URL}/me/avatar`, fd, { headers: { "Content-Type": "multipart/form-data" } })).data;
+  },
+  getNotifications: async () => (await axios.get(`${API_URL}/me/notifications`)).data,
+  markNotifications: async (id) => (await axios.post(`${API_URL}/me/notifications/read`, id ? { id } : {})).data,
+  getPerformance: async () => (await axios.get(`${API_URL}/me/performance`)).data,
+
   getMyPaths: async () => (await axios.get(`${API_URL}/my/paths`)).data.paths,
   getMyEnrollments: async () => (await axios.get(`${API_URL}/my/enrollments`)).data.enrollments,
   getClassStats: async () => (await axios.get(`${API_URL}/my/class-stats`)).data.stats,

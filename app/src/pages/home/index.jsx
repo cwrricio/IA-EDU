@@ -1,20 +1,21 @@
-// Home (#19) — the post-login landing.
-// Educator: a system overview + student tracking (placeholder for now).
-// Learner: their enrolled Paths (the "Trilhas disponíveis" view).
+// Home (#19) — post-login landing.
+// Educator: dynamic overview (trails, students, needs-attention) + attention list.
+// Learner: sidebar shell with "continue", join-by-code and their trails.
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api, { currentUser, clearSession } from "../../services/api";
+import api, { currentUser } from "../../services/api";
 import EducatorShell from "../../components/EducatorShell";
+import LearnerShell from "../../components/LearnerShell";
 import { PathCard, PathGrid, EmptyCard } from "../../components/PathCards";
-import { useTheme, FONT, Owl, Card, Button, Icon, ICONS, RoleChip, ThemeToggle } from "../../ui";
+import { useTheme, Card, Button, Icon, ICONS } from "../../ui";
 
-function StatCard({ icon, label }) {
+function StatCard({ icon, label, value, accent }) {
   const { t } = useTheme();
   return (
     <Card style={{ padding: 20, display: "flex", alignItems: "center", gap: 14 }}>
-      <span style={{ width: 44, height: 44, borderRadius: 12, background: t.blueSoft, color: t.blueBtn, display: "grid", placeItems: "center" }}><Icon d={icon} /></span>
+      <span style={{ width: 44, height: 44, borderRadius: 12, background: accent || t.blueSoft, color: accent ? "#fff" : t.blueBtn, display: "grid", placeItems: "center" }}><Icon d={icon} /></span>
       <div>
-        <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>—</div>
+        <div style={{ fontSize: 24, fontWeight: 800, lineHeight: 1 }}>{value}</div>
         <div style={{ fontSize: 13.5, color: t.muted, marginTop: 4 }}>{label}</div>
       </div>
     </Card>
@@ -23,23 +24,67 @@ function StatCard({ icon, label }) {
 
 function EducatorHome() {
   const { t } = useTheme();
+  const navigate = useNavigate();
   const user = currentUser() || {};
+  const [paths, setPaths] = useState([]);
+  const [stats, setStats] = useState(null);
+
+  useEffect(() => {
+    api.getMyPaths().then(setPaths).catch(() => setPaths([]));
+    api.getClassStats().then(setStats).catch(() => setStats([]));
+  }, []);
+
+  const published = paths.filter((p) => p.status === "published").length;
+  const students = (stats || []).reduce((s, p) => s + (p.learner_count || 0), 0);
+  const attention = (stats || []).flatMap((p) => p.learners.filter((l) => l.status === "attention").map((l) => ({ ...l, path_title: p.path_title })));
+
   return (
     <EducatorShell active="Home">
       <div style={{ padding: "24px 40px 48px" }}>
         <h1 style={{ fontSize: 27, fontWeight: 700, margin: 0, letterSpacing: "-.4px" }}>Olá, {user.username || "professor"} 👋</h1>
-        <p style={{ color: t.muted, fontSize: 15, margin: "6px 0 24px" }}>Visão geral do sistema e acompanhamento dos alunos.</p>
+        <p style={{ color: t.muted, fontSize: 15, margin: "6px 0 24px" }}>Visão geral das suas trilhas e turmas.</p>
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 24 }}>
-          <StatCard icon={ICONS.trail} label="Trilhas" />
-          <StatCard icon={ICONS.user} label="Alunos ativos" />
-          <StatCard icon={ICONS.chart} label="Precisam de atenção" />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 26 }}>
+          <StatCard icon={ICONS.trail} label="Trilhas (publicadas)" value={`${paths.length} (${published})`} />
+          <StatCard icon={ICONS.user} label="Alunos" value={students} />
+          <StatCard icon={ICONS.chart} label="Precisam de atenção" value={attention.length} accent={attention.length ? "#ef4444" : null} />
         </div>
 
-        <Card style={{ padding: 40, textAlign: "center", color: t.muted }}>
-          <div style={{ marginBottom: 8, color: t.blueBtn, display: "flex", justifyContent: "center" }}><Icon d={ICONS.chart} size={28} /></div>
-          Acompanhamento de alunos chega aqui em breve (Monitorar Desempenho).
-        </Card>
+        <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 20 }}>
+          <Card style={{ padding: "18px 20px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Precisam de atenção</h2>
+              <Button variant="ghost" onClick={() => navigate("/monitorar")}>Monitorar →</Button>
+            </div>
+            {stats === null ? <div style={{ color: t.muted, fontSize: 14 }}>Carregando…</div>
+              : attention.length === 0 ? <div style={{ color: t.muted, fontSize: 14 }}>Tudo em dia ✓ Nenhum aluno em atenção.</div>
+                : <div style={{ display: "grid", gap: 8 }}>
+                    {attention.slice(0, 6).map((l, i) => (
+                      <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: i ? `1px solid ${t.line}` : "none", paddingTop: i ? 8 : 0 }}>
+                        <div><div style={{ fontSize: 14, fontWeight: 500 }}>{l.email}</div><div style={{ fontSize: 12.5, color: t.muted }}>{l.path_title} · {l.blocks_passed}/{l.blocks_total} blocos</div></div>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#b45309", background: "#fef3c7", padding: "3px 10px", borderRadius: 999 }}>● Atenção</span>
+                      </div>
+                    ))}
+                  </div>}
+          </Card>
+
+          <Card style={{ padding: "18px 20px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+              <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0 }}>Suas trilhas</h2>
+              <Button variant="ghost" onClick={() => navigate("/trilhas")}>Gerenciar →</Button>
+            </div>
+            {paths.length === 0 ? <div style={{ color: t.muted, fontSize: 14 }}>Você ainda não tem trilhas. <a onClick={() => navigate("/trilhas/nova")} style={{ color: t.blueBtn, cursor: "pointer" }}>Criar a primeira →</a></div>
+              : <div style={{ display: "grid", gap: 8 }}>
+                  {paths.slice(0, 6).map((p, i) => (
+                    <div key={p.id} onClick={() => navigate(p.status === "published" ? `/trilhas/${p.id}/acompanhamento` : `/trilhas/${p.id}/editar`)}
+                      style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: i ? `1px solid ${t.line}` : "none", paddingTop: i ? 8 : 0, cursor: "pointer" }}>
+                      <span style={{ fontSize: 14, fontWeight: 500 }}>{p.title}</span>
+                      <span style={{ fontSize: 11.5, fontWeight: 600, color: p.status === "published" ? "#1f7a45" : "#b07400", background: p.status === "published" ? "#e4f5ea" : "#fff3e0", padding: "3px 9px", borderRadius: 999 }}>{p.status === "published" ? "Publicada" : "Rascunho"}</span>
+                    </div>
+                  ))}
+                </div>}
+          </Card>
+        </div>
       </div>
     </EducatorShell>
   );
@@ -87,19 +132,11 @@ function LearnerHome() {
   const featured = items && items.length ? items[items.length - 1] : null;
 
   return (
-    <div style={{ minHeight: "100vh", background: t.bg, fontFamily: FONT, color: t.text }}>
-      <header style={{ background: t.blueBar, color: "#fff", padding: "14px 28px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}><Owl size={36} /><div style={{ fontSize: 19, fontWeight: 700 }}>MentorIA</div></div>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <RoleChip role="aluno" name={user.username} /><ThemeToggle />
-          <Button variant="ghost" onClick={() => { clearSession(); navigate("/login"); }}>Sair</Button>
-        </div>
-      </header>
-      <div style={{ maxWidth: 1020, margin: "0 auto", padding: "28px 24px 56px" }}>
+    <LearnerShell active="Início">
+      <div style={{ padding: "24px 40px 48px" }}>
         <h1 style={{ fontSize: 26, fontWeight: 700, margin: "0 0 6px" }}>Olá, {user.username || "aluno"} 👋</h1>
         <p style={{ color: t.muted, fontSize: 15, margin: "0 0 24px" }}>Continue aprendendo ou entre em uma nova trilha.</p>
 
-        {/* hero: continue + join */}
         <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 18, marginBottom: 28 }}>
           {featured ? (
             <Card style={{ padding: "22px 24px", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
@@ -124,7 +161,7 @@ function LearnerHome() {
             : <PathGrid>{items.map((p) => <PathCard key={p.enrollment_id} p={p}
                 onClick={() => navigate(`/trilha/${p.enrollment_id}/${p.path_id}`)} />)}</PathGrid>}
       </div>
-    </div>
+    </LearnerShell>
   );
 }
 
