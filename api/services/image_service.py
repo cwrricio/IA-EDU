@@ -116,20 +116,31 @@ def images_for_slide(conn, slide_id: int) -> list[dict]:
 
 
 async def generate_image_bytes(prompt: str, educator_id: int) -> tuple[bytes, str]:
-    """Generate an image via OpenAI (DALL-E 3) on the educator's key. Returns (bytes, content_type).
-    Network-bound — injected/overridden in tests."""
+    """Generate ONE image on the educator's key via the OpenAI Images API. Returns
+    (bytes, content_type). Network-bound — injected/overridden in tests.
+
+    Note: a chat model (gpt-4o/gpt-4o-mini) cannot produce images — image generation needs
+    a DEDICATED image model. We therefore ignore the educator's chat model here and use a
+    fixed image model (env OPENAI_IMAGE_MODEL, default 'dall-e-3'; 'gpt-image-1' also works).
+    Callers cap usage to one image per block to keep credit spend predictable."""
     import base64
+    import os
     from fastapi import HTTPException
     from services.keys_service import get_active_key
 
     cred = get_active_key(educator_id)
     if not cred:
         raise HTTPException(status_code=400, detail="Nenhuma chave de IA configurada.")
+    model = os.getenv("OPENAI_IMAGE_MODEL", "dall-e-3")
+    size = os.getenv("OPENAI_IMAGE_SIZE", "1024x1024")
     try:
         from openai import OpenAI
         client = OpenAI(api_key=cred["api_key"])
-        res = client.images.generate(model="dall-e-3", prompt=prompt, size="1024x1024",
-                                     response_format="b64_json", n=1)
+        kwargs = {"model": model, "prompt": prompt, "size": size, "n": 1}
+        # dall-e-* accept response_format; gpt-image-1 always returns b64 and rejects it.
+        if model.startswith("dall-e"):
+            kwargs["response_format"] = "b64_json"
+        res = client.images.generate(**kwargs)
         return base64.b64decode(res.data[0].b64_json), "image/png"
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Falha ao gerar imagem (verifique sua chave): {e}")
+        raise HTTPException(status_code=400, detail=f"Falha ao gerar imagem (verifique sua chave/modelo de imagem): {e}")

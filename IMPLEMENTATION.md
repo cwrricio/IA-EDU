@@ -224,7 +224,31 @@ Image plumbing **#9** (authoring image toggle → MinIO) unblocks the #12 image-
 - **conftest cleanup**: fixture teardown now deletes ALL courses/classes by the test educator + 
   orphaned sources (prevents FK-blocked user deletion across tests).
 
+## UX/runtime fixes batch (branch `grill`, 137 tests)
+- **Images (#3)**: presigned URLs (1h TTL) were baked into slide `layout` JSON, so manually
+  added images vanished for learners. Now re-signed from `image_id` on every read
+  (`image_service.hydrate_layout_urls` / `hydrate_image_list`) in both the educator and learner
+  views. `generate_path_blocks` now attaches one AI illustration per Block (educator key, policy ON).
+- **Sanfona regeneration (#5/#6)**: `regenerate_block` seeds from the prior artifact
+  (`runtime_service.prior_artifact` = latest snapshot or reconstructed Base Version) and EXPANDS it;
+  `_enforce_sanfona` guarantees prior laminas are never dropped and problematização stays fixed.
+  `/regenerate` validates produced content (502 on empty) so a failed gen no longer silently yields
+  an empty "new version". Learner restarts the block from the start.
+- **Sequential blocks (#4)**: `learning_paths.requires_prerequisite` (default true); `block_locked`
+  + `list_blocks_for_learner` gate Block N behind N-1 (done blocks stay revisitable);
+  `PUT /paths/{id}/prerequisite` toggle (UI in the generation wizard). Learner blocks page shows lock/done.
+- **Archive/delete published path (#10)**: fixed a real FK bug — `classes.learning_path_id` lacked
+  ON DELETE CASCADE, so deleting any published path failed. `PUT /paths/{id}/status`
+  (archived/published); archived paths leave the learner catalog + reject new joins. Reusable
+  `ConfirmModal` replaces `window.confirm` (trilhas + editor quiz delete).
+- **Chrome polish (#2/#7/#8/#9)**: removed top-right "Sair" (logout lives in the sidebar); RoleChip
+  shows the profile avatar on slide screens; Bell + ThemeToggle are borderless transparent icons.
+- **Tabs (#11)**: underline → segmented control in the blue identity.
+- **Learner Início (#1)**: now a progress dashboard (stats + progress bar + "continue de onde parou");
+  Minhas Trilhas split into its own `/minhas-trilhas` page (catalog + join).
+
 ## Known cleanup owed (not blocking)
+- Pre-existing React "unique key" warning in `pages/monitorar` `PorTrilha` (not touched this batch).
 - Merge conflicts still open in `package-lock.json` (root) and `.gitignore`
   (`api/requirements.txt` and `app/package-lock.json` were resolved during this work).
 - `services/llm_service.py` still references Groq under the lazy import — replaced in Task 4 (#6).
