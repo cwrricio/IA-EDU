@@ -46,6 +46,8 @@ CREATE TABLE users (
     email          TEXT        NOT NULL UNIQUE,
     password_hash  TEXT        NOT NULL,            -- argon2; never plaintext (ADR-0013)
     role           user_role   NOT NULL,
+    avatar_key     TEXT,                             -- MinIO object key for the profile photo
+    bio            TEXT,                             -- short profile description (editable)
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -303,6 +305,20 @@ CREATE TABLE learner_alerts (
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (class_id, learner_id, block_id)
 );
+
+-- In-app notifications (bell): per user, emitted on key events (regen ready, learner needs
+-- attention, enrolled, etc.). Read state toggled in place.
+CREATE TABLE notifications (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id     BIGINT      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind        TEXT        NOT NULL,                -- e.g. 'regen', 'attention', 'enrolled'
+    title       TEXT        NOT NULL,
+    body        TEXT,
+    link        TEXT,                                -- in-app route to open
+    read        BOOLEAN     NOT NULL DEFAULT false,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_notifications_user ON notifications (user_id, read);
 
 -- =============================================================================
 -- 6. COURSE-LEVEL PROGRESS  (lightweight last-accessed; from json.progress)

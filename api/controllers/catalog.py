@@ -30,4 +30,9 @@ async def join_by_code(data: dict = Body(...), user: dict = Depends(require_role
     result = class_service.join_by_code(user["id"], data.get("code", ""))
     if result.get("error"):
         raise HTTPException(status_code=404, detail=result["error"])
+    from services import notification_service
+    notification_service.notify(
+        user["id"], "enrolled", "Você entrou em uma trilha",
+        f"Bem-vindo à trilha \"{result['title']}\". Bons estudos!",
+        link=f"/trilha/{result['enrollment_id']}/{result['path_id']}")
     return result

@@ -124,6 +124,11 @@ def get_macro_briefer():
             )
             if class_row:
                 macro_service.save_briefing(class_row["id"], learner_id, block_id, briefing)
+                from services import notification_service
+                notification_service.notify(
+                    educator_id, "attention", "Um aluno precisa de atenção",
+                    f"{learner['email']} está com dificuldade em '{block['title']}'.",
+                    link="/monitorar")
         except Exception:
             pass  # briefing is best-effort; never fail the learner's request
 
@@ -146,4 +151,9 @@ async def regenerate(enrollment_id: int, block_id: int,
     background_tasks.add_task(
         briefer, enrollment_id, block_id, user["id"], educator_id, result["cycle"]
     )
+    from services import notification_service
+    notification_service.notify(
+        user["id"], "regen", "Nova versão da explicação pronta",
+        f"Reformulamos o conteúdo com a abordagem: {result.get('approach', 'nova')}. Tente de novo!",
+        link=f"/bloco/{enrollment_id}/{block_id}")
     return result

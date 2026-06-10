@@ -7,6 +7,46 @@ from sqlalchemy import text
 from services.db import engine
 
 
+def learner_performance(learner_id: int) -> dict:
+    """A learner's own history/performance across enrolled trails: per-block band, pass
+    state and attempt count. Deterministic read, no LLM."""
+    with engine.connect() as c:
+        enrollments = c.execute(text("""
+            SELECT e.id AS enrollment_id, lp.id AS path_id, lp.title AS path_title
+            FROM enrollments e
+            JOIN classes cl ON cl.id = e.class_id
+            JOIN learning_paths lp ON lp.id = cl.learning_path_id
+            WHERE e.learner_id = :u ORDER BY e.id
+        """), {"u": learner_id}).mappings().fetchall()
+
+        trails = []
+        totals = {"blocks": 0, "passed": 0}
+        for e in enrollments:
+            blocks = c.execute(text(
+                "SELECT id, title, sort_order FROM blocks WHERE learning_path_id=:p ORDER BY sort_order"),
+                {"p": e["path_id"]}).mappings().fetchall()
+            block_rows = []
+            for b in blocks:
+                prof = c.execute(text(
+                    "SELECT band FROM block_profiles WHERE enrollment_id=:e AND block_id=:b"),
+                    {"e": e["enrollment_id"], "b": b["id"]}).scalar()
+                att = c.execute(text(
+                    "SELECT COUNT(*) AS n, bool_or(passed) AS passed FROM attempts "
+                    "WHERE enrollment_id=:e AND block_id=:b"),
+                    {"e": e["enrollment_id"], "b": b["id"]}).mappings().first()
+                passed = bool(att["passed"])
+                totals["blocks"] += 1
+                totals["passed"] += 1 if passed else 0
+                block_rows.append({"block_id": b["id"], "title": b["title"],
+                                   "sort_order": b["sort_order"], "band": prof,
+                                   "attempts": int(att["n"] or 0), "passed": passed})
+            trails.append({"enrollment_id": e["enrollment_id"], "path_id": e["path_id"],
+                           "path_title": e["path_title"],
+                           "blocks_passed": sum(1 for x in block_rows if x["passed"]),
+                           "blocks_total": len(block_rows), "blocks": block_rows})
+        return {"trails": trails, "totals": totals}
+
+
 def class_stats(educator_id: int) -> dict:
     """Return analytics for all paths in classes the educator created."""
     with engine.connect() as c:
