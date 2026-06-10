@@ -35,8 +35,8 @@ volume to re-apply: `docker compose down -v`).
 | 4 | Educator BYO key + provider-abstracted OpenAI client | #5, #6 | **done** |
 | 5 | Authoring pipeline (Block per content, Diagnostic 20–30, Block Summary) | #7 | **done** (verified with real key) |
 | 6 | Adaptive runtime (run-state machine + unbounded regeneration) | #10, #11, #12 | **done via TDD** (32 tests): state machine, endpoints, **regeneration on the educator key** (sanfona). #12 image-ON pending #9 |
-| 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | pending |
-| 8 | Migrate front to the new design system | #17–#22 | **#17, #18 Login, #19 Home, #20 Block Player, #21 Perfil/Gerenciar Trilhas/Geração/Canva editor** migrated & wired (verified). #21 Monitorar + #22 upload next |
+| 7 | Macro Agent (Affinity + Clustering Runs + briefings) | #13, #14, #15 | **done via TDD** (83 tests): deterministic affinity, AGNO briefings, clustering run |
+| 8 | Migrate front to the new design system | #17–#22 | **#17, #18 Login, #19 Home, #20 Block Player, #21 full (Perfil/Trilhas/Geração/Canva/Monitorar), #22 Source upload+MinIO+DB** done. #4 Auth hardened |
 
 Other issues on the board: #8 Canva editor, #9/#12 images, #16 prototype (**done**),
 #23 pedagogy review.
@@ -188,6 +188,22 @@ ADR-0002 chose AGNO but it had never been built (code called OpenAI directly). N
 **Task 7 / Macro Agent** (#13 per-Learner Approach Affinity, #14 versioned Clustering Runs over
 the free-text approaches, #15 Educator briefings/digest) — feeds the micro's diversification.
 Image plumbing **#9** (authoring image toggle → MinIO) unblocks the #12 image-ON path.
+
+### Done in this session
+- **Monitorar (#21)**: `GET /api/my/class-stats` (per-path/block band distribution, per-learner
+  Atenção/Em dia); 9 new TDD tests (70 total). Frontend `pages/monitorar` — two tabs (Por Trilha /
+  Por Aluno), band color bars, progress bar, attention banner. Added to Shell nav.
+- **Auth hardening (#4)**: `controllers/progress.py` and `controllers/course.py` — all mutable
+  endpoints now require `get_current_user`; user identity from JWT, never from body.
+- **Source MinIO persistence (#22)**: `services/storage_service.py`; `POST /sources` now uploads to
+  MinIO (key `sources/{uuid}/{filename}`) + inserts into `sources` table → returns `source_id`. 
+  `POST /paths` accepts `source_id` and back-fills `sources.course_id`. `sources.course_id` made 
+  nullable (migrated live + `mentoria.sql` updated). 2 new persistence tests. Wizard passes 
+  `source_id` on path creation.
+- **Token TTL + 401 handler**: Access token 30 min → 8 h; axios response interceptor clears session
+  and redirects to `/login` on 401.
+- **conftest cleanup**: fixture teardown now deletes ALL courses/classes by the test educator + 
+  orphaned sources (prevents FK-blocked user deletion across tests).
 
 ## Known cleanup owed (not blocking)
 - Merge conflicts still open in `package-lock.json` (root) and `.gitignore`
