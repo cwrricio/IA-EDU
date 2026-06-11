@@ -1,6 +1,7 @@
 // Monitorar Desempenho (#21) — class analytics for the educator.
 // Two views: Por Trilha (block-level band distribution) and Por Aluno (per-learner status).
 import { useState, useEffect, Fragment } from "react";
+import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import EducatorShell from "../../components/EducatorShell";
 import { useTheme, Card, Button, Tabs } from "../../ui";
@@ -160,69 +161,12 @@ function BriefingCard({ briefing, onResolve, t }) {
   );
 }
 
-// Trail drill-down (#15/#21): per-learner, per-block, per-attempt, question-by-question.
-const QSTATUS = { correct: ["#1f9d6b", "✓"], incorrect: ["#ef4444", "✕"], blank: ["#94a3b8", "·"] };
-
-function TrailDetailModal({ path, onClose }) {
-  const { t } = useTheme();
-  const [data, setData] = useState(null);
-  useEffect(() => { api.getPathAttemptDetail(path.path_id).then(setData).catch(() => setData({ learners: [] })); }, [path.path_id]);
-  return (
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.5)", display: "grid", placeItems: "center", zIndex: 80, padding: 24 }}>
-      <Card onClick={(e) => e.stopPropagation()} style={{ width: 880, maxWidth: "100%", maxHeight: "88vh", overflow: "auto", padding: 0 }}>
-        <div style={{ position: "sticky", top: 0, background: t.surface, borderBottom: `1px solid ${t.line}`, padding: "16px 22px", display: "flex", justifyContent: "space-between", alignItems: "center", zIndex: 1 }}>
-          <div>
-            <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>{path.path_title}</h2>
-            <div style={{ fontSize: 12.5, color: t.muted, marginTop: 2 }}>Detalhe das tentativas — questão por questão</div>
-          </div>
-          <button onClick={onClose} style={{ border: 0, background: "transparent", fontSize: 22, cursor: "pointer", color: t.muted }}>×</button>
-        </div>
-        <div style={{ padding: "18px 22px", display: "grid", gap: 8, fontSize: 13, color: t.muted }}>
-          <div style={{ display: "flex", gap: 16 }}>
-            <span><b style={{ color: "#1f9d6b" }}>✓</b> correta</span>
-            <span><b style={{ color: "#ef4444" }}>✕</b> incorreta</span>
-            <span><b style={{ color: "#94a3b8" }}>·</b> em branco</span>
-          </div>
-        </div>
-        <div style={{ padding: "0 22px 22px" }}>
-          {!data ? <div style={{ color: t.muted, padding: 20 }}>Carregando…</div>
-            : data.learners.length === 0 ? <div style={{ color: t.muted, padding: 20 }}>Nenhuma tentativa de avaliativo registrada ainda.</div>
-              : data.learners.map((lr) => (
-                <div key={lr.learner_id} style={{ marginBottom: 18 }}>
-                  <div style={{ fontWeight: 700, fontSize: 14.5, marginBottom: 8 }}>{lr.email}</div>
-                  {lr.blocks.map((bk) => (
-                    <div key={bk.block_id} style={{ border: `1px solid ${t.line}`, borderRadius: 10, padding: "10px 14px", marginBottom: 8 }}>
-                      <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 8 }}>{bk.sort_order + 1}. {bk.title}</div>
-                      {bk.attempts.map((a, ai) => (
-                        <div key={ai} style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderTop: ai ? `1px solid ${t.line}` : "none", paddingTop: ai ? 8 : 0, marginTop: ai ? 8 : 0 }}>
-                          <span style={{ fontSize: 12.5, color: t.muted, minWidth: 78 }}>Tentativa {a.cycle + 1}</span>
-                          <span style={{ fontSize: 12.5, fontWeight: 700, color: a.passed ? "#1f7a45" : "#b45309" }}>{Math.round(a.score)}% {a.passed ? "✓" : ""}</span>
-                          <span style={{ fontSize: 12, color: t.muted }}>{a.correct}✓ · {a.incorrect}✕ · {a.blank}·</span>
-                          <div style={{ display: "flex", gap: 3, flexWrap: "wrap" }}>
-                            {a.questions.map((q) => {
-                              const [c, ch] = QSTATUS[q.status] || QSTATUS.blank;
-                              return <span key={q.index} title={`Q${q.index + 1}: marcou ${q.selected == null ? "—" : q.selected}, correta ${q.correct}`}
-                                style={{ width: 20, height: 20, borderRadius: 5, background: `${c}22`, color: c, fontSize: 12, fontWeight: 800, display: "grid", placeItems: "center" }}>{ch}</span>;
-                            })}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ))}
-        </div>
-      </Card>
-    </div>
-  );
-}
-
 export default function MonitorarPage() {
   const { t } = useTheme();
+  const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [briefings, setBriefings] = useState([]);
   const [tab, setTab] = useState("trilha");
-  const [detailPath, setDetailPath] = useState(null);
 
   useEffect(() => {
     api.getClassStats().then(setStats).catch(() => setStats([]));
@@ -266,10 +210,9 @@ export default function MonitorarPage() {
           </div>
         )}
 
-        {tab === "trilha" && <PorTrilha stats={stats} t={t} onOpenDetail={setDetailPath} />}
+        {tab === "trilha" && <PorTrilha stats={stats} t={t} onOpenDetail={(p) => navigate(`/monitorar/${p.path_id}`)} />}
         {tab === "aluno" && <PorAluno learners={allLearners} t={t} />}
       </div>
-      {detailPath && <TrailDetailModal path={detailPath} onClose={() => setDetailPath(null)} />}
     </EducatorShell>
   );
 }

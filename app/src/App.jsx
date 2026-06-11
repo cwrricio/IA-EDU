@@ -18,6 +18,7 @@ import TrilhaStatsPage from "./pages/trilha-stats"; // per-trail tracking (#21)
 import ProtoSlides from "./pages/proto-slides"; // slide design-system prototype
 import DesempenhoPage from "./pages/desempenho"; // learner performance
 import MinhasTrilhasPage from "./pages/minhas-trilhas"; // learner trail catalog (#1)
+import TrilhaDetalhePage from "./pages/trilha-detalhe"; // monitor trail drill-down (#2)
 import { ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./App.css";
@@ -49,6 +50,7 @@ function App() {
           <Route path="/trilhas/:pathId/acompanhamento" element={<PrivateRoute><NotStudentRoute><TrilhaStatsPage /></NotStudentRoute></PrivateRoute>} />
           <Route path="/editor/:blockId" element={<PrivateRoute><NotStudentRoute><EditorPage /></NotStudentRoute></PrivateRoute>} />
           <Route path="/monitorar" element={<PrivateRoute><NotStudentRoute><MonitorarPage /></NotStudentRoute></PrivateRoute>} />
+          <Route path="/monitorar/:pathId" element={<PrivateRoute><NotStudentRoute><TrilhaDetalhePage /></NotStudentRoute></PrivateRoute>} />
 
           <Route
             path="/home"
