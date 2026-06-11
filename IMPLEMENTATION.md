@@ -275,8 +275,25 @@ Image plumbing **#9** (authoring image toggle → MinIO) unblocks the #12 image-
 - **#10/#11/#13/#14/#16/#17/#18/#19/#22 runtime**: stage order fix, diagnostic feedback,
   once-only diagnostic + resume, keyboard quiz nav, white theme toggle, disclaimer removed.
 
+## Batch 3 — fixes round (branch `grill`, 147 tests)
+- **Delete trail (#1)**: real bug — `block_profiles/block_run_states/attempts/learner_alerts`
+  referenced blocks with NO cascade, so deleting a path with learner data raised a FK violation
+  (an unhandled 500 that the browser reported as a misleading CORS error). Added ON DELETE
+  CASCADE to those block_id FKs (live + schema).
+- **Monitor drill-down (#2)**: now a dedicated page `/monitorar/:pathId` (sidebar kept), not a modal.
+- **Editable affordances (#3)**: edit-hint pills + ✎ icons across the generation wizard steps.
+- **WYSIWYG preview (#4)**: editor '👁 Pré-visualizar' renders the slide in the final design-system
+  (SlideShell + ContentBody + callouts), reusing the learner components. ContentBody now always
+  renders callouts (even with a layout) so editing doesn't drop them.
+- **Regeneration design + depth (#5/#6)**: sanfona prompt produces callouts + topicos and seeds
+  existing callouts; both generation and regeneration demand rich, in-depth content (2-4
+  substantial paragraphs + key-point bullets), not thin one-liners.
+- **Image reliability**: authoring reports {generated, failed, error} (surfaced in the wizard);
+  on-demand '✦ Imagem IA' retry button in the editor; bounded image timeout; dedicated image model.
+
 ## Known cleanup owed (not blocking)
-- Pre-existing React "unique key" warning in `pages/monitorar` `PorTrilha` (not touched this batch).
+- The editor canvas is freeform-layout-based while the design-system is structured — the preview
+  reconciles them for viewing, but a true structured WYSIWYG editor remains a larger future step.
 - Merge conflicts still open in `package-lock.json` (root) and `.gitignore`
   (`api/requirements.txt` and `app/package-lock.json` were resolved during this work).
 - `services/llm_service.py` still references Groq under the lazy import — replaced in Task 4 (#6).
