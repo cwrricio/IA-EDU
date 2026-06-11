@@ -50,6 +50,24 @@ def test_delete_published_path(scenario):
     assert _status(scenario["path"]) is None  # gone
 
 
+def test_delete_path_with_learner_run_data(scenario):
+    """Regression (#1): deleting a Path whose blocks have learner attempts/profiles/run-states
+    must succeed (block_id FKs cascade) — previously it raised a FK violation (surfaced as a
+    browser CORS error masking the 500)."""
+    from services import authoring_service
+    from services.runtime_service import submit_diagnostic, submit_evaluative
+    submit_diagnostic(scenario["enrollment"], scenario["block"], [3, 3, 3, 3])
+    submit_evaluative(scenario["enrollment"], scenario["block"], [1] * 10)  # creates an attempt
+    with engine.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM attempts WHERE block_id=:b"),
+                         {"b": scenario["block"]}).scalar() >= 1
+    authoring_service.discard_path(scenario["path"])
+    assert _status(scenario["path"]) is None
+    with engine.connect() as c:
+        assert c.execute(text("SELECT count(*) FROM attempts WHERE block_id=:b"),
+                         {"b": scenario["block"]}).scalar() == 0  # cascaded
+
+
 def test_archived_path_blocks_new_join(scenario):
     from services import class_service, authoring_service
     share = class_service.ensure_class_with_code(scenario["path"], scenario["educator"])

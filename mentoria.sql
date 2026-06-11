@@ -225,7 +225,7 @@ CREATE TABLE enrollments (
 CREATE TABLE block_profiles (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     enrollment_id BIGINT       NOT NULL REFERENCES enrollments(id) ON DELETE CASCADE,
-    block_id      BIGINT       NOT NULL REFERENCES blocks(id),
+    block_id      BIGINT       NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
     band          profile_band NOT NULL,
     diagnostic_score NUMERIC(5,2) NOT NULL,         -- percentage that produced the band
     diagnosed_at  TIMESTAMPTZ  NOT NULL DEFAULT now(),
@@ -236,7 +236,7 @@ CREATE TABLE block_profiles (
 CREATE TABLE block_run_states (
     id                 BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     enrollment_id      BIGINT          NOT NULL REFERENCES enrollments(id) ON DELETE CASCADE,
-    block_id           BIGINT          NOT NULL REFERENCES blocks(id),
+    block_id           BIGINT          NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
     state              block_run_state NOT NULL DEFAULT 'not_started',
     current_attempt_id BIGINT,                       -- FK added after attempts (cyclic)
     updated_at         TIMESTAMPTZ     NOT NULL DEFAULT now(),
@@ -250,7 +250,7 @@ CREATE TABLE block_run_states (
 CREATE TABLE attempts (
     id                   BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     enrollment_id        BIGINT      NOT NULL REFERENCES enrollments(id) ON DELETE CASCADE,
-    block_id             BIGINT      NOT NULL REFERENCES blocks(id),
+    block_id             BIGINT      NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
     cycle_number         INT         NOT NULL,       -- 0 = Base Version pass-through
     approach_description  TEXT,                       -- free text; null for cycle 0
     content_snapshot     JSONB,                       -- full served content; null for cycle 0 (refs Base)
@@ -304,7 +304,7 @@ CREATE TABLE learner_alerts (
     id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     class_id      BIGINT      NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
     learner_id    BIGINT      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    block_id      BIGINT      REFERENCES blocks(id),
+    block_id      BIGINT      REFERENCES blocks(id) ON DELETE CASCADE,
     briefing      TEXT        NOT NULL,              -- macro-generated NL summary, updated in place
     resolved      BOOLEAN     NOT NULL DEFAULT false,
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
