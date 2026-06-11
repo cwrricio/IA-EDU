@@ -1,7 +1,7 @@
 // Canva-like Base Version editor (#8). A freeform 16:9 canvas of positioned, styled,
 // resizable elements (heading/subtitle/text/list/image/quiz) with rich text controls,
 // zoom, and drag-and-drop image upload. Saved as slides.layout (JSONB) via PUT.
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api, { currentUser } from "../../services/api";
 import { useTheme, FONT, Owl, Button, Icon, ICONS, RoleChip, ThemeToggle } from "../../ui";
@@ -62,6 +62,8 @@ export default function EditorPage() {
   const [dropping, setDropping] = useState(false);
   const [avatar, setAvatar] = useState(null);
   const drag = useRef(null);
+  const rafRef = useRef(0);          // throttle drag updates to one per animation frame (#15 perf)
+  const lastMouse = useRef(null);
   const canvasRef = useRef(null);
 
   useEffect(() => { api.getProfile().then((p) => setAvatar(p.avatar_url)).catch(() => {}); }, []);
@@ -127,12 +129,21 @@ export default function EditorPage() {
     window.addEventListener("mouseup", endDrag);
   };
   const onDrag = (e) => {
-    const d = drag.current; if (!d) return;
-    const dx = (e.clientX - d.sx) / zoom, dy = (e.clientY - d.sy) / zoom;
-    if (d.mode === "move") patchEl(d.id, { x: Math.max(0, Math.round(d.ox + dx)), y: Math.max(0, Math.round(d.oy + dy)) });
-    else patchEl(d.id, { w: Math.max(40, Math.round(d.ow + dx)), h: Math.max(30, Math.round(d.oh + dy)) });
+    lastMouse.current = { x: e.clientX, y: e.clientY };
+    if (rafRef.current) return;               // coalesce mousemoves: at most one update/frame
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = 0;
+      const d = drag.current, m = lastMouse.current; if (!d || !m) return;
+      const dx = (m.x - d.sx) / zoom, dy = (m.y - d.sy) / zoom;
+      if (d.mode === "move") patchEl(d.id, { x: Math.max(0, Math.round(d.ox + dx)), y: Math.max(0, Math.round(d.oy + dy)) });
+      else patchEl(d.id, { w: Math.max(40, Math.round(d.ow + dx)), h: Math.max(30, Math.round(d.oh + dy)) });
+    });
   };
-  const endDrag = () => { drag.current = null; window.removeEventListener("mousemove", onDrag); window.removeEventListener("mouseup", endDrag); };
+  const endDrag = () => {
+    drag.current = null;
+    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = 0; }
+    window.removeEventListener("mousemove", onDrag); window.removeEventListener("mouseup", endDrag);
+  };
 
   // --- drag-and-drop image upload ---
   const onDropFiles = async (e) => {
@@ -523,7 +534,7 @@ function CalloutEditor({ t, callouts, setCallouts }) {
 }
 
 // ---------- small bits ----------
-function Thumb({ slide }) {
+const Thumb = memo(function Thumb({ slide }) {
   const lay = slide.layout || { background: "#fff", elements: [] };
   const s = 174 / CW;
   return (
@@ -537,7 +548,7 @@ function Thumb({ slide }) {
       ))}
     </div>
   );
-}
+});
 
 const iconBtn = { border: 0, background: "transparent", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center" };
 const colorIn = { width: 30, height: 30, padding: 0, border: "none", background: "transparent", cursor: "pointer" };
