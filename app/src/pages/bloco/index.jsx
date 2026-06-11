@@ -12,7 +12,7 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
 // ---------- slide design system ----------
 // The consistent, NON-editable chrome around every slide: owl + trail name + kicker x/x.
-function SlideShell({ trail, kicker, current, total, children }) {
+export function SlideShell({ trail, kicker, current, total, children }) {
   const { t } = useTheme();
   return (
     <div style={{ background: t.surface, borderRadius: 18, border: `1px solid ${t.line}`, boxShadow: "0 12px 44px rgba(0,0,0,.10)", overflow: "hidden" }}>
@@ -61,28 +61,30 @@ function LayoutSlide({ layout }) {
   );
 }
 
-function ContentBody({ stage }) {
+export function ContentBody({ stage }) {
   const { t } = useTheme();
-  if (stage.layout && Array.isArray(stage.layout.elements) && stage.layout.elements.length) {
-    return <LayoutSlide layout={stage.layout} />;
-  }
+  const hasLayout = stage.layout && Array.isArray(stage.layout.elements) && stage.layout.elements.length;
   return (
     <div>
-      {stage.title && <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.4px", margin: "0 0 16px", color: t.text }}>{stage.title}</h1>}
-      {stage.body && <p style={{ fontSize: 17.5, lineHeight: 1.7, margin: "0 0 16px", color: t.text }}>{stage.body}</p>}
-      {Array.isArray(stage.bullets) && stage.bullets.length > 0 && (
-        <div style={{ background: t.blueSoft, border: `1px solid ${t.blueBtn}22`, borderRadius: 14, padding: "16px 20px", margin: "4px 0 16px" }}>
-          <ul style={{ fontSize: 16, lineHeight: 1.9, paddingLeft: 22, margin: 0, color: t.text }}>
-            {stage.bullets.map((bb, i) => <li key={i}>{typeof bb === "string" ? bb : bb.text || JSON.stringify(bb)}</li>)}
-          </ul>
-        </div>
-      )}
-      {Array.isArray(stage.images) && stage.images.length > 0 && (
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 18 }}>
-          {stage.images.map((im) => (
-            <img key={im.id} src={im.url} alt={im.alt_text || ""} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 14, border: `1px solid ${t.line}` }} />
-          ))}
-        </div>
+      {hasLayout ? <LayoutSlide layout={stage.layout} /> : (
+        <>
+          {stage.title && <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.4px", margin: "0 0 16px", color: t.text }}>{stage.title}</h1>}
+          {stage.body && <p style={{ fontSize: 17.5, lineHeight: 1.7, margin: "0 0 16px", color: t.text, whiteSpace: "pre-wrap" }}>{stage.body}</p>}
+          {Array.isArray(stage.bullets) && stage.bullets.length > 0 && (
+            <div style={{ background: t.blueSoft, border: `1px solid ${t.blueBtn}22`, borderRadius: 14, padding: "16px 20px", margin: "4px 0 16px" }}>
+              <ul style={{ fontSize: 16, lineHeight: 1.9, paddingLeft: 22, margin: 0, color: t.text }}>
+                {stage.bullets.map((bb, i) => <li key={i}>{typeof bb === "string" ? bb : bb.text || JSON.stringify(bb)}</li>)}
+              </ul>
+            </div>
+          )}
+          {Array.isArray(stage.images) && stage.images.length > 0 && (
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 18 }}>
+              {stage.images.map((im) => (
+                <img key={im.id} src={im.url} alt={im.alt_text || ""} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 14, border: `1px solid ${t.line}` }} />
+              ))}
+            </div>
+          )}
+        </>
       )}
       <Callouts callouts={stage.callouts} />
     </div>

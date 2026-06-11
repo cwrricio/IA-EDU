@@ -6,6 +6,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import api, { currentUser } from "../../services/api";
 import { useTheme, FONT, Owl, Button, Icon, ICONS, RoleChip, ThemeToggle } from "../../ui";
 import ConfirmModal from "../../components/ConfirmModal";
+import { SlideShell, ContentBody } from "../bloco";
 
 const CW = 1280, CH = 720; // canvas design space (16:9)
 const FONTS = ["Inter", "Georgia", "Arial", "Times New Roman", "Courier New", "Verdana", "Trebuchet MS"];
@@ -60,6 +61,7 @@ export default function EditorPage() {
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState(null);
   const [dropping, setDropping] = useState(false);
+  const [preview, setPreview] = useState(false);   // #4: WYSIWYG — see the slide as the learner does
   const [avatar, setAvatar] = useState(null);
   const drag = useRef(null);
   const rafRef = useRef(0);          // throttle drag updates to one per animation frame (#15 perf)
@@ -254,6 +256,7 @@ export default function EditorPage() {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <RoleChip role="professor" name={user.username} avatarUrl={avatar} /><ThemeToggle onDark />
+          <Button variant="ghost" onClick={() => setPreview((v) => !v)} style={{ background: "rgba(255,255,255,.14)", color: "#fff", border: "1px solid rgba(255,255,255,.3)" }}>{preview ? "✎ Editar" : "👁 Pré-visualizar"}</Button>
           <Button onClick={save} style={{ opacity: saving ? 0.6 : 1 }}>{saving ? "Salvando…" : "Salvar slides"}</Button>
         </div>
       </header>
@@ -283,20 +286,33 @@ export default function EditorPage() {
             style={{ height: 38, border: `1px dashed ${t.dash}`, borderRadius: 9, background: t.surfaceAlt, color: t.blueBtn, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>+ Slide</button>
         </div>
 
-        {/* canvas stage */}
-        <div onDragOver={(e) => { e.preventDefault(); setDropping(true); }} onDragLeave={() => setDropping(false)} onDrop={onDropFiles}
-          style={{ background: t.dark ? "#0c1322" : "#eef2f7", borderRadius: 12, overflow: "auto", display: "grid", placeItems: "center", position: "relative", outline: dropping ? `2px dashed ${t.blueBtn}` : "none" }}
-          onMouseDown={() => setSelEl(null)}>
-          <div ref={canvasRef} onMouseDown={(e) => e.stopPropagation()}
-            style={{ width: CW * zoom, height: CH * zoom, background: layout.background, borderRadius: 6, boxShadow: "0 10px 40px rgba(0,0,0,.25)", position: "relative", flex: "0 0 auto", margin: 24 }}>
-            {elements.map((el) => (
-              <CanvasEl key={el.id} el={el} zoom={zoom} selected={el.id === selEl}
-                onDown={(e) => startDrag(e, el.id, "move")} onResize={(e) => startDrag(e, el.id, "resize")}
-                quiz={cur.quiz} t={t} />
-            ))}
-            {dropping && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: t.blueBtn, fontWeight: 700, fontSize: 18 * zoom, pointerEvents: "none" }}>Solte a imagem aqui</div>}
+        {/* canvas stage — or the learner-accurate preview (#4) */}
+        {preview ? (
+          <div style={{ background: t.bg, borderRadius: 12, overflow: "auto", padding: 24 }}>
+            <div style={{ maxWidth: 860, margin: "0 auto" }}>
+              <SlideShell trail={block.title} kicker={STAGE_LABEL[cur.stage_type] || cur.stage_type}>
+                {isQuizSlide
+                  ? <QuizPreview quiz={cur.quiz} zoom={1} />
+                  : <ContentBody stage={{ title: cur.title, body: cur.body, bullets: cur.bullets, callouts: cur.callouts, images: cur.images }} />}
+              </SlideShell>
+              <div style={{ textAlign: "center", marginTop: 12, fontSize: 12.5, color: t.muted }}>Pré-visualização — é assim que o aluno verá este slide.</div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div onDragOver={(e) => { e.preventDefault(); setDropping(true); }} onDragLeave={() => setDropping(false)} onDrop={onDropFiles}
+            style={{ background: t.dark ? "#0c1322" : "#eef2f7", borderRadius: 12, overflow: "auto", display: "grid", placeItems: "center", position: "relative", outline: dropping ? `2px dashed ${t.blueBtn}` : "none" }}
+            onMouseDown={() => setSelEl(null)}>
+            <div ref={canvasRef} onMouseDown={(e) => e.stopPropagation()}
+              style={{ width: CW * zoom, height: CH * zoom, background: layout.background, borderRadius: 6, boxShadow: "0 10px 40px rgba(0,0,0,.25)", position: "relative", flex: "0 0 auto", margin: 24 }}>
+              {elements.map((el) => (
+                <CanvasEl key={el.id} el={el} zoom={zoom} selected={el.id === selEl}
+                  onDown={(e) => startDrag(e, el.id, "move")} onResize={(e) => startDrag(e, el.id, "resize")}
+                  quiz={cur.quiz} t={t} />
+              ))}
+              {dropping && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", color: t.blueBtn, fontWeight: 700, fontSize: 18 * zoom, pointerEvents: "none" }}>Solte a imagem aqui</div>}
+            </div>
+          </div>
+        )}
 
         {/* properties */}
         <div style={{ background: t.surface, border: `1px solid ${t.line}`, borderRadius: 12, padding: 14, overflowY: "auto" }}>
