@@ -227,6 +227,41 @@ def test_generate_blocks_attaches_ai_image_when_policy_on(scenario):
     assert cnt >= 1
 
 
+def test_generate_blocks_reports_image_failures(scenario):
+    """Reliability (#3): a failing image generation is REPORTED, not silently swallowed."""
+    import asyncio
+    from services import authoring_service, keys_service
+    keys_service.set_image_prefs(scenario["educator"], True)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO summary_topics (learning_path_id, sort_order, title) VALUES (:p,0,'Tópico Z')"),
+                  {"p": scenario["path"]})
+
+    async def boom(prompt, eid):
+        raise RuntimeError("chave de imagem inválida")
+
+    res = asyncio.run(authoring_service.generate_path_blocks(
+        scenario["path"], _FakeAuthoringLLM(), image_gen=boom))
+    assert res["images"]["requested"] is True
+    assert res["images"]["failed"] == 1 and res["images"]["generated"] == 0
+    assert "chave de imagem inválida" in (res["images"]["error"] or "")
+
+
+def test_generate_blocks_reports_image_success(scenario):
+    import asyncio
+    from services import authoring_service, keys_service
+    keys_service.set_image_prefs(scenario["educator"], True)
+    with engine.begin() as c:
+        c.execute(text("INSERT INTO summary_topics (learning_path_id, sort_order, title) VALUES (:p,0,'Tópico W')"),
+                  {"p": scenario["path"]})
+
+    async def ok(prompt, eid):
+        return b"\x89PNG", "image/png"
+
+    res = asyncio.run(authoring_service.generate_path_blocks(
+        scenario["path"], _FakeAuthoringLLM(), image_gen=ok))
+    assert res["images"]["generated"] == 1 and res["images"]["failed"] == 0
+
+
 def test_generate_blocks_skips_images_when_policy_off(scenario):
     import asyncio
     from services import authoring_service, keys_service

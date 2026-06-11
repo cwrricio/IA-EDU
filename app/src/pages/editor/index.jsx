@@ -158,6 +158,21 @@ export default function EditorPage() {
     } catch (er) { flash("warn", er?.response?.data?.detail || "Falha no upload."); }
     e.target.value = "";
   };
+  // Reliable on-demand AI image for the current slide (retry path; surfaces real errors).
+  const [genImg, setGenImg] = useState(false);
+  const genAiImage = async () => {
+    if (!cur.id) return;
+    const head = (cur.layout?.elements || []).find((e) => e.type === "heading");
+    const subject = (head?.text || cur.title || block?.title || "ilustração do conteúdo").slice(0, 200);
+    setGenImg(true);
+    flash("ok", "Gerando imagem com IA…");
+    try {
+      const img = await api.generateSlideImage(cur.id, `Ilustração didática, estilo flat moderno, sem texto, para: ${subject}`);
+      addEl({ type: "image", x: 760, y: 160, w: 360, h: 240, url: img.url, image_id: img.image_id, fit: "cover" });
+      flash("ok", "Imagem gerada por IA ✓");
+    } catch (er) { flash("warn", er?.response?.data?.detail || "Falha ao gerar imagem (verifique sua chave/modelo de imagem no Perfil)."); }
+    finally { setGenImg(false); }
+  };
 
   // --- quiz editing (quiz slides) ---
   const setQ = (qi, patch) => {
@@ -236,8 +251,8 @@ export default function EditorPage() {
 
       {/* toolbar */}
       <Toolbar t={t} element={element} updEl={updEl} addHeading={addHeading} addSubtitle={addSubtitle}
-        addText={addText} addList={addList} pickImage={pickImage} zoom={zoom} setZoom={setZoom}
-        removeEl={requestRemove} bg={layout.background} setBg={setBg} />
+        addText={addText} addList={addList} pickImage={pickImage} genAiImage={genAiImage} genImg={genImg}
+        zoom={zoom} setZoom={setZoom} removeEl={requestRemove} bg={layout.background} setBg={setBg} />
 
       <div style={{ flex: 1, display: "grid", gridTemplateColumns: "190px 1fr 290px", gap: 12, padding: 12, minHeight: 0 }}>
         {/* slide rail */}
@@ -341,7 +356,7 @@ function QuizPreview({ quiz, zoom }) {
 }
 
 // ---------- toolbar ----------
-function Toolbar({ t, element, updEl, addHeading, addSubtitle, addText, addList, pickImage, zoom, setZoom, removeEl, bg, setBg }) {
+function Toolbar({ t, element, updEl, addHeading, addSubtitle, addText, addList, pickImage, genAiImage, genImg, zoom, setZoom, removeEl, bg, setBg }) {
   const isText = element && (element.type === "heading" || element.type === "text" || element.type === "list");
   const grp = { display: "flex", alignItems: "center", gap: 6, padding: "0 10px", borderRight: `1px solid ${t.line}` };
   const tb = (on, onClick, label, extra = {}) => (
@@ -357,6 +372,7 @@ function Toolbar({ t, element, updEl, addHeading, addSubtitle, addText, addList,
         <label style={{ minWidth: 30, height: 30, borderRadius: 7, border: `1px solid ${t.line}`, background: t.surfaceAlt, color: t.text, cursor: "pointer", display: "grid", placeItems: "center", padding: "0 8px", fontSize: 12, fontWeight: 600 }}>
           Imagem<input type="file" accept="image/*" onChange={pickImage} style={{ display: "none" }} />
         </label>
+        {tb(false, () => !genImg && genAiImage(), genImg ? "Gerando…" : "✦ Imagem IA", { padding: "0 8px", minWidth: 0, fontSize: 12, opacity: genImg ? 0.6 : 1 })}
       </div>
 
       {isText && (

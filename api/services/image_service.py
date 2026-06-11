@@ -135,7 +135,9 @@ async def generate_image_bytes(prompt: str, educator_id: int) -> tuple[bytes, st
     size = os.getenv("OPENAI_IMAGE_SIZE", "1024x1024")
     try:
         from openai import OpenAI
-        client = OpenAI(api_key=cred["api_key"])
+        # bounded timeout so one slow/hung image never blocks the whole block-generation
+        # request; the SDK retries transient errors on its own.
+        client = OpenAI(api_key=cred["api_key"], timeout=float(os.getenv("OPENAI_IMAGE_TIMEOUT", "60")))
         kwargs = {"model": model, "prompt": prompt, "size": size, "n": 1}
         # dall-e-* accept response_format; gpt-image-1 always returns b64 and rejects it.
         if model.startswith("dall-e"):

@@ -311,9 +311,12 @@ def create_path(educator_id: int, title: str, objectives=None, topics=None, sour
 
 
 async def _illustrate_blocks(path_id: int, results, generated, image_gen=None):
-    """Best-effort: one AI illustration per Block on the Educator's key (#3/ADR-0011),
-    attached to the Block's problematização slide — only when the Educator enabled image
-    generation. Failures never abort authoring; `image_gen` is injected in tests."""
+    """One AI illustration per Block on the Educator's key (#3/ADR-0011), attached to the
+    Block's problematização slide — only when the Educator enabled image generation. A single
+    image failure never aborts authoring, but the outcome is REPORTED (generated/failed/error)
+    so the educator knows whether images came through, instead of failing silently. Returns a
+    summary dict. `image_gen` is injected in tests."""
+    import logging
     from services import keys_service, image_service
 
     with engine.connect() as conn:
@@ -321,8 +324,10 @@ async def _illustrate_blocks(path_id: int, results, generated, image_gen=None):
             "SELECT c.created_by FROM learning_paths lp JOIN courses c ON c.id=lp.course_id WHERE lp.id=:p"),
             {"p": path_id}).scalar()
     if not educator_id or not keys_service.get_image_prefs(educator_id):
-        return
+        return {"requested": False, "generated": 0, "failed": 0, "error": None}
+
     gen = image_gen or image_service.generate_image_bytes
+    generated_n, failed_n, first_err = 0, 0, None
     for r, (topic, block_json) in zip(results, generated):
         try:
             prob = block_json.get("problematizacao") or {}
@@ -336,8 +341,14 @@ async def _illustrate_blocks(path_id: int, results, generated, image_gen=None):
             image_service.attach_image(slide_id, raw, label, educator_id=educator_id,
                                        content_type=ct, ai_generated=True)
             r["image"] = True
-        except Exception:
+            generated_n += 1
+        except Exception as e:  # noqa: BLE001 — best-effort, but record the cause
             r["image"] = False
+            failed_n += 1
+            if first_err is None:
+                first_err = str(getattr(e, "detail", None) or e)[:200]
+            logging.getLogger("authoring").warning("block image failed: %s", first_err)
+    return {"requested": True, "generated": generated_n, "failed": failed_n, "error": first_err}
 
 
 async def generate_path_blocks(path_id: int, llm, context: str = "", limit: int = None, image_gen=None):
@@ -379,5 +390,5 @@ async def generate_path_blocks(path_id: int, llm, context: str = "", limit: int 
             block_id, n_slides = persist_block(conn, path_id, i, topic["id"], topic["title"], block_json)
             results.append({"block_id": block_id, "title": topic["title"], "slides": n_slides})
 
-    await _illustrate_blocks(path_id, results, generated, image_gen)
-    return {"path_id": path_id, "blocks_created": len(results), "blocks": results}
+    images = await _illustrate_blocks(path_id, results, generated, image_gen)
+    return {"path_id": path_id, "blocks_created": len(results), "blocks": results, "images": images}

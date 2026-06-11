@@ -172,7 +172,14 @@ export default function GeracaoPage() {
       const res = await api.generateBlocks(pathId);
       if (res.error) return flash("warn", res.error);
       setBlocks(res.blocks || []);
-      flash("ok", `${res.blocks_created} bloco(s) gerado(s). Edite e publique.`);
+      const img = res.images || {};
+      if (img.requested && img.failed > 0) {
+        flash("warn", `${res.blocks_created} bloco(s) gerado(s), mas ${img.failed} imagem(ns) falharam${img.error ? `: ${img.error}` : ""}. Verifique sua chave/modelo de imagem no Perfil. Você pode gerar imagens manualmente no editor.`);
+      } else if (img.requested && img.generated > 0) {
+        flash("ok", `${res.blocks_created} bloco(s) e ${img.generated} imagem(ns) gerados. Edite e publique.`);
+      } else {
+        flash("ok", `${res.blocks_created} bloco(s) gerado(s). Edite e publique.`);
+      }
     } catch (e) { err(e, "Falha na geração (verifique sua chave de IA no Perfil)."); }
     finally { setBusy(false); }
   };
