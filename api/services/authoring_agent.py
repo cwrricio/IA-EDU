@@ -205,7 +205,7 @@ class AuthoringAgent:
           "diagnostico": {{"titulo": "Quiz diagnóstico", "perguntas": [
               {{"pergunta": "...", "alternativas": ["a","b","c","d"], "resposta": 0}}
           ]}},
-          "conteudo": [{{"titulo": "...", "paragrafo": "...", "callouts": [
+          "conteudo": [{{"titulo": "...", "paragrafo": "explicação rica, 2-4 parágrafos", "topicos": ["ponto-chave 1", "ponto-chave 2", "ponto-chave 3"], "callouts": [
               {{"kind": "revise", "titulo": "Revise conceitos importantes", "itens": ["pergunta curta de revisão", "outra"]}},
               {{"kind": "aprofunde", "titulo": "Aprofunde seu conhecimento", "itens": ["pergunta que estende o tema", "outra"]}}
           ]}}],
@@ -218,7 +218,12 @@ class AuthoringAgent:
 
         REGRAS DE ESTRUTURA:
         - "diagnostico.perguntas": ENTRE 20 e 30 questões (nunca menos que 20).
-        - "conteudo": 3 a 6 páginas auto-contidas, em progressão (do concreto ao abstrato).
+        - "conteudo": 4 a 6 páginas auto-contidas, em progressão (do concreto ao abstrato).
+        - PROFUNDIDADE E QUALIDADE (muito importante): cada página é RICA, não rasa. Em "paragrafo"
+          escreva de 2 a 4 parágrafos substanciais (≈150–300 palavras no total) que ENSINEM de fato:
+          defina o conceito, explique o porquê/como funciona, dê um EXEMPLO concreto do mundo real e,
+          quando ajudar, uma analogia ou um passo a passo. PROIBIDO frases soltas, genéricas ou de
+          uma linha. Inclua também "topicos": 3 a 5 bullets com os pontos-chave daquela página.
         - CADA página de "conteudo" inclui 2 "callouts": um "revise" (relembrar pré-requisitos
           com 2 perguntas curtas) e um "aprofunde" (estender o tema com 2 perguntas instigantes).
           Itens curtos (uma linha cada).
@@ -292,6 +297,11 @@ class AuthoringAgent:
         - NÃO repita estas abordagens já tentadas e que falharam: {tried}.
         - O resultado DEVE ter MAIS páginas de "conteudo" que o original (as antigas + as novas).
         - NÃO altere a "problematizacao" (ela é fixa).
+        - PROFUNDIDADE: cada página (inclusive as novas) deve ser RICA — "paragrafo" com 2 a 4
+          parágrafos substanciais (≈150–300 palavras), com definição, porquê, exemplo concreto e
+          analogia/passo a passo. PROIBIDO frases rasas. Inclua "topicos" (3–5 pontos-chave).
+        - CADA página de "conteudo" tem 2 "callouts" (um "revise" e um "aprofunde"), com 2 itens
+          cada — mantenha os das páginas existentes e crie para as novas.
         - Gere um "avaliativo" NOVO com EXATAMENTE 10 questões (conjunto diferente) medindo os
           mesmos objetivos em nível de aplicação.
         - Atualize "block_recap" e "block_summary" para refletir o conteúdo expandido.
@@ -303,7 +313,9 @@ class AuthoringAgent:
         {{
           "problematizacao": {{"titulo":"...","conteudo":"..."}},
           "objetivos": {{"titulo":"Objetivos","objetivos":["..."]}},
-          "conteudo": [{{"titulo":"...","paragrafo":"..."}}],
+          "conteudo": [{{"titulo":"...","paragrafo":"explicação rica, 2-4 parágrafos","topicos":["ponto 1","ponto 2"],"callouts":[
+              {{"kind":"revise","titulo":"Revise conceitos importantes","itens":["...","..."]}},
+              {{"kind":"aprofunde","titulo":"Aprofunde seu conhecimento","itens":["...","..."]}}]}}],
           "block_recap": {{"titulo":"...","conteudo":"..."}},
           "avaliativo": {{"titulo":"Quiz avaliativo","perguntas":[
               {{"pergunta":"...","alternativas":["a","b","c","d"],"resposta":0}}]}},

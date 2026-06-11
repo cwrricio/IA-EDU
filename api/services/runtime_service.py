@@ -293,7 +293,7 @@ def _base_artifact(conn, block_id):
     the FIRST regeneration (mirrors persist_block's stage layout). Content only; the agent
     regenerates the evaluative itself."""
     slides = conn.execute(text(
-        "SELECT stage_type, title, body, bullets FROM slides WHERE block_id=:b ORDER BY sort_order"),
+        "SELECT stage_type, title, body, bullets, callouts FROM slides WHERE block_id=:b ORDER BY sort_order"),
         {"b": block_id}).mappings().all()
     art = {"problematizacao": {}, "objetivos": {}, "conteudo": [],
            "block_recap": {}, "block_summary": {}}
@@ -304,7 +304,8 @@ def _base_artifact(conn, block_id):
         elif st == "objetivos":
             art["objetivos"] = {"titulo": s["title"], "objetivos": s["bullets"] or []}
         elif st == "conteudo":
-            art["conteudo"].append({"titulo": s["title"], "paragrafo": s["body"], "topicos": s["bullets"]})
+            art["conteudo"].append({"titulo": s["title"], "paragrafo": s["body"],
+                                    "topicos": s["bullets"], "callouts": s["callouts"]})
         elif st == "block_recap":
             art["block_recap"] = {"titulo": s["title"], "conteudo": s["body"]}
         elif st == "block_summary":
