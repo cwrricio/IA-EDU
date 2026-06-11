@@ -39,6 +39,15 @@ function Spinner({ size = 30 }) {
 
 const autoGrow = (el) => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } };
 
+// Makes it obvious every generated step is editable (#3).
+function EditHint({ t, children }) {
+  return (
+    <div style={{ display: "inline-flex", alignItems: "center", gap: 7, background: t.blueSoft, color: t.blueBtn, borderRadius: 999, padding: "5px 12px", fontSize: 12.5, fontWeight: 600, marginBottom: 14 }}>
+      <span>✏️</span> {children}
+    </div>
+  );
+}
+
 export default function GeracaoPage() {
   const { t } = useTheme();
   const navigate = useNavigate();
@@ -208,6 +217,7 @@ export default function GeracaoPage() {
           <textarea rows={1} ref={autoGrow}
             style={{ flex: 1, border: 0, background: "transparent", color: t.text, fontSize: 15, outline: "none", padding: "7px 0", resize: "none", overflow: "hidden", fontFamily: "inherit", lineHeight: 1.5 }}
             value={v} onChange={(e) => { setLine(arr, set, i, e.target.value); autoGrow(e.target); }} placeholder={`${placeholder} ${i + 1}`} />
+          <span title="Editável" style={{ color: t.muted, opacity: 0.5, fontSize: 13, paddingTop: 8 }}>✎</span>
           <button onClick={() => rmLine(arr, set, i)} style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 18, paddingTop: 6 }}>×</button>
         </div>
       ))}
@@ -239,6 +249,7 @@ export default function GeracaoPage() {
         <Card style={{ padding: "26px 28px" }}>
           {step === 0 && (
             <>
+              <EditHint t={t}>Tudo aqui é editável — a IA sugere, você ajusta antes de seguir.</EditHint>
               <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, marginBottom: 7 }}>Título da trilha</label>
               <input style={inp} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Segurança de Redes" />
               <label style={{ display: "block", fontSize: 14, fontWeight: 600, color: t.muted, margin: "18px 0 7px" }}>Material de apoio <span style={{ fontWeight: 400 }}>(PDF/texto, opcional)</span></label>
@@ -279,8 +290,8 @@ export default function GeracaoPage() {
 
           {step === 1 && (
             <>
-              <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 4px" }}>Objetivos de aprendizagem</h2>
-              <p style={{ color: t.muted, fontSize: 14, margin: "0 0 16px" }}>Peça sugestões à IA e ajuste como quiser.</p>
+              <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 8px" }}>Objetivos de aprendizagem</h2>
+              <EditHint t={t}>Clique em qualquer objetivo para editar · arraste para reordenar.</EditHint>
               <SuggestBtn onClick={suggestObjectives} has={objectives.length} />
               <LineList arr={objectives.length ? objectives : [""]} set={setObjectives} placeholder="Objetivo" />
             </>
@@ -288,8 +299,8 @@ export default function GeracaoPage() {
 
           {step === 2 && (
             <>
-              <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 4px" }}>Tópicos · cada um vira um Bloco</h2>
-              <p style={{ color: t.muted, fontSize: 14, margin: "0 0 16px" }}>Sugira com a IA, edite e arraste para reordenar.</p>
+              <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 8px" }}>Tópicos · cada um vira um Bloco</h2>
+              <EditHint t={t}>Clique para editar cada tópico · arraste pela alça para reordenar.</EditHint>
               <SuggestBtn onClick={suggestTopics} has={topics.length} />
               <LineList arr={topics.length ? topics : [""]} set={setTopics} placeholder="Tópico" drag />
             </>
@@ -297,8 +308,8 @@ export default function GeracaoPage() {
 
           {step === 3 && (
             <>
-              <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 4px" }}>Gerar blocos</h2>
-              <p style={{ color: t.muted, fontSize: 14, margin: "0 0 16px" }}>A IA gera a versão inicial de cada bloco (na sua chave). Edite no Canva depois.</p>
+              <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 8px" }}>Gerar blocos</h2>
+              <EditHint t={t}>Cada bloco é totalmente editável — clique em “Editar ✎” para abrir o editor visual.</EditHint>
               {!blocks
                 ? (busy
                   ? <div style={{ textAlign: "center", padding: "26px 0" }}><Spinner /><div style={{ marginTop: 12, color: t.muted, fontSize: 14 }}>Gerando blocos com IA na sua chave… pode levar um minuto.</div></div>
