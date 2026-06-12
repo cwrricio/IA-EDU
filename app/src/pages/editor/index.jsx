@@ -62,22 +62,68 @@ function RichField({ value, onChange, onFocus, placeholder, textStyle, single })
   );
 }
 
-// Sticky formatting toolbar — acts on whichever RichField is focused (selection kept via mousedown preventDefault).
-function FormatToolbar({ t }) {
-  const btn = { border: `1px solid ${t.line}`, background: t.surface, color: t.text, borderRadius: 7, width: 30, height: 28, cursor: "pointer", fontSize: 14, display: "grid", placeItems: "center" };
+// Sticky formatting toolbar (#3) — centered; acts on whichever RichField is focused
+// (selection kept via mousedown preventDefault). Each action snapshots first (onSnap) so
+// Ctrl+Z reverts formatting AND colors. Active marks (bold/italic/underline) get a clear
+// light-blue border + fill. Colors offer presets, recent picks and a full RGB picker.
+function FormatToolbar({ t, onSnap }) {
+  const [, force] = useState(0);
+  const [recent, setRecent] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("editorRecentColors") || "[]"); } catch { return []; }
+  });
+  // re-evaluate active marks on every selection/caret move so the buttons reflect state
+  useEffect(() => {
+    const bump = () => force((n) => n + 1);
+    document.addEventListener("selectionchange", bump);
+    return () => document.removeEventListener("selectionchange", bump);
+  }, []);
+  const active = (cmd) => { try { return document.queryCommandState(cmd); } catch { return false; } };
+
+  const run = (cmd, val) => { onSnap && onSnap(); exec(cmd, val); force((n) => n + 1); };
   const hold = (fn) => (e) => { e.preventDefault(); fn(); };
+  const applyColor = (c) => {
+    run("foreColor", c);
+    setRecent((prev) => {
+      const next = [c, ...prev.filter((x) => x.toLowerCase() !== c.toLowerCase())].slice(0, 6);
+      try { localStorage.setItem("editorRecentColors", JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const mark = (on) => ({
+    border: `1.5px solid ${on ? t.blueBtn : t.line}`,
+    background: on ? t.blueSoft : t.surface,
+    color: on ? t.blueBtn : t.text,
+    boxShadow: on ? `0 0 0 2px ${t.blueBtn}33` : "none",
+    borderRadius: 7, width: 32, height: 30, cursor: "pointer", fontSize: 14, display: "grid", placeItems: "center",
+  });
+  const swatch = (c) => ({ width: 22, height: 22, borderRadius: 6, border: `1px solid ${t.line}`, background: c, cursor: "pointer" });
+
   return (
-    <div style={{ position: "sticky", top: 0, zIndex: 5, display: "flex", alignItems: "center", gap: 6, padding: "8px 10px", marginBottom: 10, background: t.surfaceAlt, border: `1px solid ${t.line}`, borderRadius: 10 }}>
-      <button title="Negrito (selecione o texto)" onMouseDown={hold(() => exec("bold"))} style={{ ...btn, fontWeight: 800 }}>B</button>
-      <button title="Itálico" onMouseDown={hold(() => exec("italic"))} style={{ ...btn, fontStyle: "italic" }}>I</button>
-      <button title="Sublinhado" onMouseDown={hold(() => exec("underline"))} style={{ ...btn, textDecoration: "underline" }}>U</button>
-      <span style={{ width: 1, height: 20, background: t.line, margin: "0 2px" }} />
+    <div style={{ position: "sticky", top: 0, zIndex: 5, display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 7, padding: "8px 12px", marginBottom: 10, background: t.surfaceAlt, border: `1px solid ${t.line}`, borderRadius: 10 }}>
+      <button title="Negrito (selecione o texto)" onMouseDown={hold(() => run("bold"))} style={{ ...mark(active("bold")), fontWeight: 800 }}>B</button>
+      <button title="Itálico" onMouseDown={hold(() => run("italic"))} style={{ ...mark(active("italic")), fontStyle: "italic" }}>I</button>
+      <button title="Sublinhado" onMouseDown={hold(() => run("underline"))} style={{ ...mark(active("underline")), textDecoration: "underline" }}>U</button>
+      <span style={{ width: 1, height: 22, background: t.line, margin: "0 4px" }} />
       <span style={{ fontSize: 12, color: t.muted }}>cor:</span>
       {COLORS.map((c) => (
-        <button key={c} title="Aplicar cor ao texto selecionado" onMouseDown={hold(() => exec("foreColor", c))}
-          style={{ width: 20, height: 20, borderRadius: 5, border: `1px solid ${t.line}`, background: c, cursor: "pointer" }} />
+        <button key={c} title="Aplicar cor ao texto selecionado" onMouseDown={hold(() => applyColor(c))} style={swatch(c)} />
       ))}
-      <span style={{ marginLeft: "auto", fontSize: 11.5, color: t.muted }}>selecione o texto e clique</span>
+      {/* full RGB picker */}
+      <label title="Escolher cor (RGB)" onMouseDown={(e) => e.preventDefault()}
+        style={{ ...swatch("conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)"), display: "grid", placeItems: "center", position: "relative" }}>
+        <input type="color" onChange={(e) => applyColor(e.target.value)}
+          style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }} />
+      </label>
+      {recent.length > 0 && (
+        <>
+          <span style={{ width: 1, height: 22, background: t.line, margin: "0 2px" }} />
+          <span style={{ fontSize: 11.5, color: t.muted }}>recentes:</span>
+          {recent.map((c) => (
+            <button key={c} title="Cor recente" onMouseDown={hold(() => applyColor(c))} style={swatch(c)} />
+          ))}
+        </>
+      )}
     </div>
   );
 }
@@ -333,7 +379,15 @@ export default function EditorPage() {
   // --- undo (Ctrl+Z): snapshot when a field gains focus + before structural ops ---
   const history = useRef([]);
   const snap = () => { history.current.push(JSON.stringify(slides)); if (history.current.length > 80) history.current.shift(); };
-  const undo = () => { const prev = history.current.pop(); if (prev != null) { setSlides(JSON.parse(prev)); setDirty(true); } };
+  const undo = () => {
+    const prev = history.current.pop();
+    if (prev != null) {
+      // blur the focused RichField so its uncontrolled contentEditable re-syncs from state
+      // (RichField only pushes innerHTML when not focused) — makes Ctrl+Z revert text/colors too
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      setSlides(JSON.parse(prev)); setDirty(true);
+    }
+  };
   useEffect(() => {
     const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); } };
     window.addEventListener("keydown", onKey);
@@ -426,7 +480,8 @@ export default function EditorPage() {
   if (!block) return <Center t={t}>Carregando…</Center>;
   if (block.error) return <Center t={t}>Não foi possível abrir o bloco (você é o dono?).</Center>;
 
-  const zoomBtn = { border: `1px solid rgba(255,255,255,.3)`, background: "rgba(255,255,255,.14)", color: "#fff", width: 28, height: 28, borderRadius: 8, cursor: "pointer", fontSize: 16, display: "grid", placeItems: "center" };
+  // floating zoom control (#1): centered at the bottom of the editing canvas
+  const zoomBtn = { border: `1px solid ${t.line}`, background: t.surface, color: t.text, width: 30, height: 30, borderRadius: 8, cursor: "pointer", fontSize: 17, display: "grid", placeItems: "center" };
 
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: t.bg, fontFamily: FONT, color: t.text }}>
@@ -440,13 +495,7 @@ export default function EditorPage() {
           <div><div style={{ fontSize: 15.5, fontWeight: 700 }}>{block.title}</div><div style={{ fontSize: 12, opacity: .9 }}>Editor da versão-base{dirty ? " · não salvo" : ""}</div></div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {/* zoom */}
-          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-            <button title="Diminuir zoom" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.1).toFixed(2)))} style={zoomBtn}>−</button>
-            <button title="Restaurar zoom" onClick={() => setZoom(1)} style={{ ...zoomBtn, width: 48, fontSize: 12, fontWeight: 700 }}>{Math.round(zoom * 100)}%</button>
-            <button title="Aumentar zoom" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.1).toFixed(2)))} style={zoomBtn}>+</button>
-          </div>
-          <RoleChip role="professor" name={user.username} avatarUrl={avatar} /><ThemeToggle onDark />
+          <RoleChip role={user.role === "admin" ? "admin" : "professor"} name={user.username} avatarUrl={avatar} /><ThemeToggle onDark />
           <Button variant="ghost" onClick={() => setPreview((v) => !v)} style={{ background: "rgba(255,255,255,.14)", color: "#fff", border: "1px solid rgba(255,255,255,.3)" }}>{preview ? "✎ Editar" : "👁 Pré-visualizar"}</Button>
           <Button onClick={save} style={{ opacity: saving ? 0.6 : 1 }}>{saving ? "Salvando…" : "Salvar slides"}</Button>
         </div>
@@ -479,7 +528,7 @@ export default function EditorPage() {
           onDrop={(e) => { if (!isQuiz && !preview) onDrop(e); }}>
           <div style={{ width: `${100 / zoom}%`, zoom, transformOrigin: "top center" }}>
             <div style={{ maxWidth: 920, margin: "0 auto", paddingBottom: 40 }}>
-              {!preview && !isQuiz && <FormatToolbar t={t} />}
+              {!preview && !isQuiz && <FormatToolbar t={t} onSnap={snap} />}
               <SlideShell trail={block.title} kicker={STAGE_LABEL[cur.stage_type] || cur.stage_type} current={sel + 1} total={slides.length}>
                 {preview
                   ? (isQuiz
@@ -500,6 +549,12 @@ export default function EditorPage() {
               Solte a imagem para adicionar ao slide
             </div>
           )}
+          {/* centered floating zoom control (#1) */}
+          <div style={{ position: "absolute", bottom: 16, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 5, padding: 5, background: t.surfaceAlt, border: `1px solid ${t.line}`, borderRadius: 999, boxShadow: t.shadow, zIndex: 6 }}>
+            <button title="Diminuir zoom" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.1).toFixed(2)))} style={{ ...zoomBtn, borderRadius: 999 }}>−</button>
+            <button title="Restaurar zoom" onClick={() => setZoom(1)} style={{ ...zoomBtn, width: 52, fontSize: 12.5, fontWeight: 700, borderRadius: 999 }}>{Math.round(zoom * 100)}%</button>
+            <button title="Aumentar zoom" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.1).toFixed(2)))} style={{ ...zoomBtn, borderRadius: 999 }}>+</button>
+          </div>
         </div>
       </div>
 
