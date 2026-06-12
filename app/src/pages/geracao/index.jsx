@@ -39,6 +39,36 @@ function Spinner({ size = 30 }) {
 
 const autoGrow = (el) => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } };
 
+// Editable line list (objectives/topics). Declared at MODULE level — defining it inside the
+// page gave it a new component identity on every keystroke, remounting the textarea and
+// dropping focus after one character. Textareas auto-grow so long text is fully visible;
+// reorder drag starts from the grip handle only.
+function LineList({ t, arr, set, placeholder, dnd, drag, setDrag, onDrop }) {
+  const setLine = (i, v) => set(arr.map((x, j) => (j === i ? v : x)));
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      {arr.map((v, i) => (
+        <div key={i}
+          onDragOver={(e) => { if (dnd) e.preventDefault(); }}
+          onDrop={() => dnd && onDrop(i)}
+          style={{ display: "flex", alignItems: "flex-start", gap: 8, border: `1px solid ${dnd && drag === i ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 10, padding: "6px 10px", opacity: dnd && drag === i ? 0.5 : 1 }}>
+          {dnd && (
+            <span draggable onDragStart={() => setDrag(i)} onDragEnd={() => setDrag(null)} title="Arraste para reordenar"
+              style={{ color: t.muted, cursor: "grab", paddingTop: 8 }}><Icon d={ICONS.grip} size={18} /></span>
+          )}
+          <span style={{ color: t.muted, fontSize: 13, width: 18, paddingTop: 9 }}>{i + 1}</span>
+          <textarea rows={1} ref={autoGrow}
+            style={{ flex: 1, border: 0, background: "transparent", color: t.text, fontSize: 15, outline: "none", padding: "7px 0", resize: "none", overflow: "hidden", fontFamily: "inherit", lineHeight: 1.5 }}
+            value={v} onChange={(e) => { setLine(i, e.target.value); autoGrow(e.target); }} placeholder={`${placeholder} ${i + 1}`} />
+          <span title="Editável" style={{ color: t.muted, opacity: 0.5, fontSize: 13, paddingTop: 8 }}>✎</span>
+          <button onClick={() => set(arr.filter((_, j) => j !== i))} style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 18, paddingTop: 6 }}>×</button>
+        </div>
+      ))}
+      <button onClick={() => set([...arr, ""])} style={{ height: 40, border: `1px dashed ${t.dash}`, borderRadius: 10, background: t.surfaceAlt, color: t.blueBtn, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>+ Adicionar</button>
+    </div>
+  );
+}
+
 // Makes it obvious every generated step is editable (#3).
 function EditHint({ t, children }) {
   return (
@@ -104,9 +134,6 @@ export default function GeracaoPage() {
   const err = (e, fallback) => flash("warn", e?.response?.data?.detail || fallback);
 
   // editable line list helpers
-  const setLine = (arr, set, i, v) => set(arr.map((x, j) => (j === i ? v : x)));
-  const addLine = (arr, set) => set([...arr, ""]);
-  const rmLine = (arr, set, i) => set(arr.filter((_, j) => j !== i));
   const onDrop = (i) => { if (drag === null || drag === i) return; const n = [...topics]; const [m] = n.splice(drag, 1); n.splice(i, 0, m); setTopics(n); setDrag(null); };
 
   // --- step actions ---
@@ -199,32 +226,6 @@ export default function GeracaoPage() {
     catch (e) { err(e, "Erro ao publicar."); } finally { setBusy(false); }
   };
 
-  // Lines are textareas that auto-grow so long objectives/topics are fully readable and
-  // editable (#4). Reorder drag (#1) starts from the grip handle only — never the whole
-  // row — so the text field stays editable and the drag is reliable.
-  const LineList = ({ arr, set, placeholder, drag: dnd }) => (
-    <div style={{ display: "grid", gap: 8 }}>
-      {arr.map((v, i) => (
-        <div key={i}
-          onDragOver={(e) => { if (dnd) e.preventDefault(); }}
-          onDrop={() => dnd && onDrop(i)}
-          style={{ display: "flex", alignItems: "flex-start", gap: 8, border: `1px solid ${dnd && drag === i ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 10, padding: "6px 10px", opacity: dnd && drag === i ? 0.5 : 1 }}>
-          {dnd && (
-            <span draggable onDragStart={() => setDrag(i)} onDragEnd={() => setDrag(null)} title="Arraste para reordenar"
-              style={{ color: t.muted, cursor: "grab", paddingTop: 8 }}><Icon d={ICONS.grip} size={18} /></span>
-          )}
-          <span style={{ color: t.muted, fontSize: 13, width: 18, paddingTop: 9 }}>{i + 1}</span>
-          <textarea rows={1} ref={autoGrow}
-            style={{ flex: 1, border: 0, background: "transparent", color: t.text, fontSize: 15, outline: "none", padding: "7px 0", resize: "none", overflow: "hidden", fontFamily: "inherit", lineHeight: 1.5 }}
-            value={v} onChange={(e) => { setLine(arr, set, i, e.target.value); autoGrow(e.target); }} placeholder={`${placeholder} ${i + 1}`} />
-          <span title="Editável" style={{ color: t.muted, opacity: 0.5, fontSize: 13, paddingTop: 8 }}>✎</span>
-          <button onClick={() => rmLine(arr, set, i)} style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 18, paddingTop: 6 }}>×</button>
-        </div>
-      ))}
-      <button onClick={() => addLine(arr, set)} style={{ height: 40, border: `1px dashed ${t.dash}`, borderRadius: 10, background: t.surfaceAlt, color: t.blueBtn, fontSize: 14, fontWeight: 600, cursor: "pointer" }}>+ Adicionar</button>
-    </div>
-  );
-
   const SuggestBtn = ({ onClick, has }) => (
     <Button variant="ghost" onClick={onClick} style={{ marginBottom: 14 }}>{busy ? "Consultando IA…" : has ? "Sugerir novamente com IA ✦" : "Sugerir com IA ✦"}</Button>
   );
@@ -293,7 +294,7 @@ export default function GeracaoPage() {
               <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 8px" }}>Objetivos de aprendizagem</h2>
               <EditHint t={t}>Clique em qualquer objetivo para editar · arraste para reordenar.</EditHint>
               <SuggestBtn onClick={suggestObjectives} has={objectives.length} />
-              <LineList arr={objectives.length ? objectives : [""]} set={setObjectives} placeholder="Objetivo" />
+              <LineList t={t} arr={objectives.length ? objectives : [""]} set={setObjectives} placeholder="Objetivo" />
             </>
           )}
 
@@ -302,7 +303,7 @@ export default function GeracaoPage() {
               <h2 style={{ fontSize: 19, fontWeight: 700, margin: "0 0 8px" }}>Tópicos · cada um vira um Bloco</h2>
               <EditHint t={t}>Clique para editar cada tópico · arraste pela alça para reordenar.</EditHint>
               <SuggestBtn onClick={suggestTopics} has={topics.length} />
-              <LineList arr={topics.length ? topics : [""]} set={setTopics} placeholder="Tópico" drag />
+              <LineList t={t} arr={topics.length ? topics : [""]} set={setTopics} placeholder="Tópico" dnd drag={drag} setDrag={setDrag} onDrop={onDrop} />
             </>
           )}
 
