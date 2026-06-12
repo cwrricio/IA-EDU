@@ -8,3 +8,4 @@ export {
   Button, Card, Field, Input, Pill, Tag,
   ThemeToggle, RoleChip, Switch, BgShapes, Tabs,
 } from "./components";
+export { useMediaQuery, useIsMobile, MOBILE_Q } from "./useMediaQuery";

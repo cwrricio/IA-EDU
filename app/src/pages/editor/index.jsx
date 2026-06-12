@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api, { currentUser } from "../../services/api";
-import { useTheme, FONT, Owl, Button, Icon, ICONS, RoleChip, ThemeToggle } from "../../ui";
+import { useTheme, FONT, Owl, Button, Icon, ICONS, RoleChip, ThemeToggle, useIsMobile } from "../../ui";
 import ConfirmModal from "../../components/ConfirmModal";
 import { SlideShell, ContentBody, SECTION_KEYS } from "../bloco";
 
@@ -347,6 +347,7 @@ function Thumb({ t, slide }) {
 
 export default function EditorPage() {
   const { t } = useTheme();
+  const mobile = useIsMobile();
   const { blockId } = useParams();
   const navigate = useNavigate();
   const user = currentUser() || {};
@@ -488,14 +489,14 @@ export default function EditorPage() {
       {/* placeholder styling for the contentEditable rich fields */}
       <style>{`.rf:empty:before{content:attr(data-ph);color:${t.muted};opacity:.7;pointer-events:none}`}</style>
       {/* header */}
-      <header style={{ background: t.blueBar, color: "#fff", padding: "10px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", flex: "0 0 auto" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+      <header style={{ background: t.blueBar, color: "#fff", padding: "10px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", flex: "0 0 auto", flexWrap: mobile ? "wrap" : "nowrap", gap: mobile ? 8 : 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
           <button onClick={() => navigate(-1)} style={{ border: 0, background: "transparent", color: "#fff", cursor: "pointer", display: "grid", placeItems: "center" }}><Icon d={ICONS.back} size={20} /></button>
           <Owl size={28} />
-          <div><div style={{ fontSize: 15.5, fontWeight: 700 }}>{block.title}</div><div style={{ fontSize: 12, opacity: .9 }}>Editor da versão-base{dirty ? " · não salvo" : ""}</div></div>
+          <div style={{ minWidth: 0 }}><div style={{ fontSize: 15.5, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{block.title}</div><div style={{ fontSize: 12, opacity: .9 }}>Editor da versão-base{dirty ? " · não salvo" : ""}</div></div>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <RoleChip role={user.role === "admin" ? "admin" : "professor"} name={user.username} avatarUrl={avatar} /><ThemeToggle onDark />
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          {!mobile && <RoleChip role={user.role === "admin" ? "admin" : "professor"} name={user.username} avatarUrl={avatar} />}<ThemeToggle onDark />
           <Button variant="ghost" onClick={() => setPreview((v) => !v)} style={{ background: "rgba(255,255,255,.14)", color: "#fff", border: "1px solid rgba(255,255,255,.3)" }}>{preview ? "✎ Editar" : "👁 Pré-visualizar"}</Button>
           <Button onClick={save} style={{ opacity: saving ? 0.6 : 1 }}>{saving ? "Salvando…" : "Salvar slides"}</Button>
         </div>
@@ -503,11 +504,13 @@ export default function EditorPage() {
 
       {status && <div style={{ background: (status.kind === "ok" ? t.ok : t.warn)[0], color: (status.kind === "ok" ? t.ok : t.warn)[1], padding: "7px 20px", fontSize: 13.5, flex: "0 0 auto" }}>{status.text}</div>}
 
-      <div style={{ flex: 1, display: "grid", gridTemplateColumns: "210px 1fr", gap: 12, padding: 12, minHeight: 0 }}>
-        {/* slide rail — no horizontal overflow (minWidth:0 + overflowX:hidden, ellipsised thumbs) */}
-        <div style={{ minWidth: 0, background: t.surface, border: `1px solid ${t.line}`, borderRadius: 12, padding: 8, overflowY: "auto", overflowX: "hidden", display: "grid", gap: 8, alignContent: "start" }}>
+      <div style={{ flex: 1, display: "grid", gridTemplateColumns: mobile ? "1fr" : "210px 1fr", gridTemplateRows: mobile ? "auto 1fr" : "1fr", gap: 12, padding: 12, minHeight: 0 }}>
+        {/* slide rail — vertical strip on desktop; horizontal scroll strip on mobile (#10) */}
+        <div style={mobile
+          ? { background: t.surface, border: `1px solid ${t.line}`, borderRadius: 12, padding: 8, overflowX: "auto", overflowY: "hidden", display: "flex", flexDirection: "row", gap: 8, alignItems: "stretch" }
+          : { minWidth: 0, background: t.surface, border: `1px solid ${t.line}`, borderRadius: 12, padding: 8, overflowY: "auto", overflowX: "hidden", display: "grid", gap: 8, alignContent: "start" }}>
           {slides.map((s, i) => (
-            <div key={s.id} style={{ position: "relative", minWidth: 0 }}>
+            <div key={s.id} style={{ position: "relative", minWidth: mobile ? 150 : 0, flex: mobile ? "0 0 150px" : undefined }}>
               <button onClick={() => setSel(i)}
                 style={{ width: "100%", minWidth: 0, textAlign: "left", border: `2px solid ${i === sel ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 9, padding: 8, cursor: "pointer", color: t.text, overflow: "hidden" }}>
                 <div style={{ fontSize: 10.5, color: t.muted, marginBottom: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i + 1} · {STAGE_LABEL[s.stage_type] || s.stage_type}</div>
@@ -518,7 +521,7 @@ export default function EditorPage() {
             </div>
           ))}
           <button onClick={addSlide}
-            style={{ height: 38, border: `1px dashed ${t.dash}`, borderRadius: 9, background: t.surfaceAlt, color: t.blueBtn, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>+ Slide</button>
+            style={{ height: mobile ? "auto" : 38, minWidth: mobile ? 96 : 0, flex: mobile ? "0 0 96px" : undefined, border: `1px dashed ${t.dash}`, borderRadius: 9, background: t.surfaceAlt, color: t.blueBtn, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>+ Slide</button>
         </div>
 
         {/* main editing column — full width, in the design-system frame, drag-and-drop image target */}
