@@ -114,6 +114,7 @@ export default function TrilhasPage() {
                         sub={
                           <span style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
                             <span><b style={{ color: t.text, fontWeight: 600 }}>{p.class_count}</b> turmas</span>
+                            <ActionLink onClick={() => navigate(`/trilhas/${p.id}/blocos`)} color={t.blueBtn} disabled={busy}>Editar blocos ✎</ActionLink>
                             <ActionLink onClick={() => askArchive(p)} color={t.muted} disabled={busy}>Arquivar</ActionLink>
                             <ActionLink onClick={() => askDeletePublished(p)} color="#ef4444" disabled={busy}>Excluir</ActionLink>
                           </span>} />

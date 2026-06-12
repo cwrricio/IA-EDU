@@ -108,6 +108,26 @@ def test_upload_slide_image_endpoint(scenario):
     assert row["created_by"] == scenario["educator"]
 
 
+def test_upload_links_image_to_slide_and_detach_unlinks(scenario):
+    """Uploads are LINKED to the slide (structured editor has no freeform layout), and
+    DELETE /slides/{id}/images/{image_id} unlinks them."""
+    slide_id = _content_slide_id(scenario)
+    up = client.post(f"/api/slides/{slide_id}/image/upload",
+                     files={"file": ("foto.png", b"\x89PNG raw", "image/png")},
+                     headers=_auth(_ed(scenario))).json()
+    with engine.connect() as c:
+        linked = c.execute(text("SELECT 1 FROM slide_images WHERE slide_id=:s AND image_id=:i"),
+                           {"s": slide_id, "i": up["image_id"]}).scalar()
+    assert linked == 1
+
+    r = client.delete(f"/api/slides/{slide_id}/images/{up['image_id']}", headers=_auth(_ed(scenario)))
+    assert r.status_code == 200 and r.json()["detached"] is True
+    with engine.connect() as c:
+        linked = c.execute(text("SELECT 1 FROM slide_images WHERE slide_id=:s AND image_id=:i"),
+                           {"s": slide_id, "i": up["image_id"]}).scalar()
+    assert linked is None
+
+
 def test_upload_slide_image_requires_owner(scenario):
     slide_id = _content_slide_id(scenario)
     intruder = create_access_token({"id": 999999, "role": "educator", "email": "x@x"})

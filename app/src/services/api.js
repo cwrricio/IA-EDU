@@ -450,6 +450,8 @@ const api = {
     (await axios.post(`${API_URL}/blocks/${blockId}/slide`, body)).data,
   deleteBlockSlide: async (slideId) =>
     (await axios.delete(`${API_URL}/slides/${slideId}`)).data,
+  detachSlideImage: async (slideId, imageId) =>
+    (await axios.delete(`${API_URL}/slides/${slideId}/images/${imageId}`)).data,
   generateSlideImage: async (slideId, prompt) =>
     (await axios.post(`${API_URL}/slides/${slideId}/image`, { prompt }, { timeout: 120000 })).data,
   uploadSlideImage: async (slideId, file) => {

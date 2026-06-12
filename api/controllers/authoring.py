@@ -241,15 +241,26 @@ async def generate_slide_image(slide_id: int, data: dict = Body(...),
 @router.post("/slides/{slide_id}/image/upload")
 async def upload_slide_image(slide_id: int, file: UploadFile = File(...),
                              user: dict = Depends(require_role("educator"))):
-    """Upload an image (drag-and-drop in the editor) -> MinIO; not AI-generated."""
+    """Upload an image -> MinIO, LINKED to the slide (so it shows in editor + learner view
+    via slide_images, same as AI images — the structured editor has no freeform layout)."""
     _require_slide_owner(slide_id, user)
     from services import image_service
     raw = await file.read()
     if not raw:
         raise HTTPException(status_code=400, detail="Arquivo vazio.")
-    return image_service.store_image(raw, file.filename or "upload", educator_id=user["id"],
-                                     content_type=file.content_type or "image/png",
-                                     ai_generated=False)
+    return image_service.attach_image(slide_id, raw, file.filename or "upload",
+                                      educator_id=user["id"],
+                                      content_type=file.content_type or "image/png",
+                                      ai_generated=False)
+
+
+@router.delete("/slides/{slide_id}/images/{image_id}")
+async def detach_slide_image(slide_id: int, image_id: int,
+                             user: dict = Depends(require_role("educator"))):
+    """Remove an image from a slide (unlink). Owner-only."""
+    _require_slide_owner(slide_id, user)
+    from services import image_service
+    return image_service.detach_image(slide_id, image_id)
 
 
 @router.get("/paths/{path_id}/blocks")
