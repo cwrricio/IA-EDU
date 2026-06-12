@@ -39,6 +39,16 @@ def store_image(raw: bytes, alt_text: str, educator_id: int, content_type: str =
     return {"image_id": image_id, "storage_ref": key, "url": storage_service.presigned_url(key)}
 
 
+def detach_image(slide_id: int, image_id: int) -> dict:
+    """Unlink an image from a slide (the image row stays — it may be referenced by
+    regeneration snapshots)."""
+    with engine.begin() as c:
+        n = c.execute(text(
+            "DELETE FROM slide_images WHERE slide_id=:s AND image_id=:i"),
+            {"s": slide_id, "i": image_id}).rowcount
+    return {"detached": bool(n)}
+
+
 def base_version_image_refs(block_id: int) -> list[dict]:
     """Image references already attached to a Block's Base Version slides (for the OFF
     policy: reuse these, generate nothing)."""
@@ -115,15 +125,28 @@ def images_for_slide(conn, slide_id: int) -> list[dict]:
              "url": storage_service.presigned_url(r["storage_ref"])} for r in rows]
 
 
+def _image_result_bytes(res) -> bytes:
+    """Bytes from an Images API response — b64 (gpt-image-1) or URL (dall-e-*)."""
+    import base64
+    d = res.data[0]
+    if getattr(d, "b64_json", None):
+        return base64.b64decode(d.b64_json)
+    if getattr(d, "url", None):
+        import httpx
+        r = httpx.get(d.url, timeout=60)
+        r.raise_for_status()
+        return r.content
+    raise ValueError("resposta da API de imagem sem b64_json nem url")
+
+
 async def generate_image_bytes(prompt: str, educator_id: int) -> tuple[bytes, str]:
     """Generate ONE image on the educator's key via the OpenAI Images API. Returns
     (bytes, content_type). Network-bound — injected/overridden in tests.
 
-    Note: a chat model (gpt-4o/gpt-4o-mini) cannot produce images — image generation needs
-    a DEDICATED image model. We therefore ignore the educator's chat model here and use a
-    fixed image model (env OPENAI_IMAGE_MODEL, default 'dall-e-3'; 'gpt-image-1' also works).
-    Callers cap usage to one image per block to keep credit spend predictable."""
-    import base64
+    A chat model (gpt-4o/gpt-4o-mini) cannot produce images — this uses a DEDICATED image
+    model. Default 'gpt-image-1' (verified working; the API removed `response_format`, which
+    broke the old dall-e-3 call). If the primary model is unavailable for this key, it falls
+    back to the alternate once. Callers cap usage to one image per block."""
     import os
     from fastapi import HTTPException
     from services.keys_service import get_active_key
@@ -131,18 +154,22 @@ async def generate_image_bytes(prompt: str, educator_id: int) -> tuple[bytes, st
     cred = get_active_key(educator_id)
     if not cred:
         raise HTTPException(status_code=400, detail="Nenhuma chave de IA configurada.")
-    model = os.getenv("OPENAI_IMAGE_MODEL", "dall-e-3")
+    primary = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-1")
+    fallback = "dall-e-3" if primary != "dall-e-3" else "gpt-image-1"
     size = os.getenv("OPENAI_IMAGE_SIZE", "1024x1024")
-    try:
-        from openai import OpenAI
-        # bounded timeout so one slow/hung image never blocks the whole block-generation
-        # request; the SDK retries transient errors on its own.
-        client = OpenAI(api_key=cred["api_key"], timeout=float(os.getenv("OPENAI_IMAGE_TIMEOUT", "60")))
-        kwargs = {"model": model, "prompt": prompt, "size": size, "n": 1}
-        # dall-e-* accept response_format; gpt-image-1 always returns b64 and rejects it.
-        if model.startswith("dall-e"):
-            kwargs["response_format"] = "b64_json"
-        res = client.images.generate(**kwargs)
-        return base64.b64decode(res.data[0].b64_json), "image/png"
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Falha ao gerar imagem (verifique sua chave/modelo de imagem): {e}")
+
+    from openai import OpenAI
+    # bounded timeout so one slow/hung image never blocks the whole block-generation request
+    client = OpenAI(api_key=cred["api_key"], timeout=float(os.getenv("OPENAI_IMAGE_TIMEOUT", "90")))
+    last_err = None
+    for model in (primary, fallback):
+        try:
+            kwargs = {"model": model, "prompt": prompt, "size": size, "n": 1}
+            if model == "gpt-image-1":
+                kwargs["quality"] = os.getenv("OPENAI_IMAGE_QUALITY", "medium")  # cost guard
+            res = client.images.generate(**kwargs)
+            return _image_result_bytes(res), "image/png"
+        except Exception as e:  # try the alternate model before giving up
+            last_err = e
+    raise HTTPException(status_code=400,
+                        detail=f"Falha ao gerar imagem (verifique sua chave no Perfil): {last_err}")
