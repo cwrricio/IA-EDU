@@ -40,6 +40,8 @@ function AttentionBadge({ status }) {
 }
 
 function PorTrilha({ stats, t, onOpenDetail }) {
+  const [query, setQuery] = useState("");
+  const [onlyAttention, setOnlyAttention] = useState(false);
   if (!stats) return <div style={{ color: t.muted, marginTop: 24 }}>Carregando…</div>;
   if (!stats.length) return (
     <Card style={{ padding: 40, textAlign: "center", color: t.muted, marginTop: 24 }}>
@@ -47,9 +49,27 @@ function PorTrilha({ stats, t, onOpenDetail }) {
     </Card>
   );
 
+  const q = query.trim().toLowerCase();
+  const filtered = stats.filter((p) =>
+    (!q || (p.path_title || "").toLowerCase().includes(q)) &&
+    (!onlyAttention || p.blocks.some((b) => b.attention_count > 0)));
+
   return (
-    <div style={{ display: "grid", gap: 20, marginTop: 24 }}>
-      {stats.map((path) => (
+    <div style={{ marginTop: 24 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 16 }}>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔎 Buscar trilha…"
+          style={{ flex: "1 1 240px", maxWidth: 360, border: `1px solid ${t.line}`, background: t.surfaceAlt, color: t.text, borderRadius: 10, padding: "10px 14px", fontSize: 14, outline: "none" }} />
+        <button onClick={() => setOnlyAttention((v) => !v)}
+          style={{ border: `1px solid ${onlyAttention ? "#f59e0b" : t.line}`, background: onlyAttention ? "#fef3c7" : t.surface, color: onlyAttention ? "#b45309" : t.muted, borderRadius: 999, padding: "8px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+          ● Só com atenção
+        </button>
+        <span style={{ marginLeft: "auto", fontSize: 13, color: t.muted }}>{filtered.length} de {stats.length}</span>
+      </div>
+      {filtered.length === 0 ? (
+        <Card style={{ padding: 30, textAlign: "center", color: t.muted }}>Nenhuma trilha corresponde ao filtro.</Card>
+      ) : (
+      <div style={{ display: "grid", gap: 20 }}>
+      {filtered.map((path) => (
         <Card key={path.path_id} style={{ padding: "20px 24px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
             <div>
@@ -95,12 +115,21 @@ function PorTrilha({ stats, t, onOpenDetail }) {
           )}
         </Card>
       ))}
+      </div>
+      )}
     </div>
   );
 }
 
+const PAGE_SIZE = 25;
+
+// Scales to many students (#9): live search, status filter, sortable columns and
+// "load more" pagination so the table never becomes an unnavigable wall.
 function PorAluno({ learners, t }) {
-  const sorted = [...learners].sort((a, b) => (a.status === "attention" ? -1 : 1));
+  const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all"); // all | attention | ok
+  const [sort, setSort] = useState({ key: "status", dir: "asc" });
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
   if (!learners.length) return (
     <Card style={{ padding: 40, textAlign: "center", color: t.muted, marginTop: 24 }}>
@@ -108,37 +137,93 @@ function PorAluno({ learners, t }) {
     </Card>
   );
 
+  const q = query.trim().toLowerCase();
+  const filtered = learners.filter((l) =>
+    (statusFilter === "all" || (statusFilter === "attention" ? l.status === "attention" : l.status !== "attention")) &&
+    (!q || (l.email || "").toLowerCase().includes(q) || (l.path_title || "").toLowerCase().includes(q)));
+
+  const progress = (l) => (l.blocks_total ? l.blocks_passed / l.blocks_total : 0);
+  const cmp = {
+    aluno: (a, b) => (a.email || "").localeCompare(b.email || ""),
+    trilha: (a, b) => (a.path_title || "").localeCompare(b.path_title || ""),
+    status: (a, b) => (a.status === "attention" ? 0 : 1) - (b.status === "attention" ? 0 : 1),
+    progresso: (a, b) => progress(a) - progress(b),
+  }[sort.key];
+  const sorted = [...filtered].sort((a, b) => (sort.dir === "asc" ? 1 : -1) * cmp(a, b));
+  const shown = sorted.slice(0, limit);
+
+  const toggleSort = (key) => setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" }));
+  const arrow = (key) => (sort.key === key ? (sort.dir === "asc" ? " ▲" : " ▼") : "");
+
+  const filterChip = (k, label) => {
+    const on = statusFilter === k;
+    return (
+      <button onClick={() => { setStatusFilter(k); setLimit(PAGE_SIZE); }}
+        style={{ border: `1px solid ${on ? t.blueBtn : t.line}`, background: on ? t.blueSoft : t.surface, color: on ? t.blueBtn : t.muted, borderRadius: 999, padding: "6px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+        {label}
+      </button>
+    );
+  };
+
   return (
-    <Card style={{ marginTop: 24, overflow: "hidden" }}>
-      <div style={{ overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-          <thead>
-            <tr style={{ borderBottom: `1px solid ${t.line}`, background: t.surfaceAlt }}>
-              {["Aluno", "Trilha", "Status", "Progresso"].map(h => (
-                <th key={h} style={{ textAlign: "left", padding: "12px 20px", fontSize: 12, fontWeight: 700, color: t.muted, textTransform: "uppercase", letterSpacing: ".05em" }}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((l, i) => (
-              <tr key={`${l.learner_id}-${l.path_id}`} style={{ borderBottom: i < sorted.length - 1 ? `1px solid ${t.line}` : "none" }}>
-                <td style={{ padding: "14px 20px", fontWeight: 500 }}>{l.email}</td>
-                <td style={{ padding: "14px 20px", color: t.muted }}>{l.path_title}</td>
-                <td style={{ padding: "14px 20px" }}><AttentionBadge status={l.status} /></td>
-                <td style={{ padding: "14px 20px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <div style={{ flex: 1, maxWidth: 120, height: 6, background: t.surfaceAlt, borderRadius: 3, overflow: "hidden" }}>
-                      <div style={{ height: "100%", width: `${l.blocks_total ? (l.blocks_passed / l.blocks_total) * 100 : 0}%`, background: "#1f9d6b", borderRadius: 3 }} />
-                    </div>
-                    <span style={{ fontSize: 13, color: t.muted }}>{l.blocks_passed}/{l.blocks_total}</span>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div style={{ marginTop: 24 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", marginBottom: 14 }}>
+        <input value={query} onChange={(e) => { setQuery(e.target.value); setLimit(PAGE_SIZE); }}
+          placeholder="🔎 Buscar aluno ou trilha…"
+          style={{ flex: "1 1 240px", maxWidth: 360, border: `1px solid ${t.line}`, background: t.surfaceAlt, color: t.text, borderRadius: 10, padding: "10px 14px", fontSize: 14, outline: "none" }} />
+        <div style={{ display: "flex", gap: 8 }}>
+          {filterChip("all", "Todos")}
+          {filterChip("attention", "Atenção")}
+          {filterChip("ok", "Em dia")}
+        </div>
+        <span style={{ marginLeft: "auto", fontSize: 13, color: t.muted }}>{filtered.length} de {learners.length}</span>
       </div>
-    </Card>
+
+      {filtered.length === 0 ? (
+        <Card style={{ padding: 30, textAlign: "center", color: t.muted }}>Nenhum aluno corresponde ao filtro.</Card>
+      ) : (
+        <Card style={{ overflow: "hidden" }}>
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+              <thead>
+                <tr style={{ borderBottom: `1px solid ${t.line}`, background: t.surfaceAlt }}>
+                  {[["aluno", "Aluno"], ["trilha", "Trilha"], ["status", "Status"], ["progresso", "Progresso"]].map(([k, h]) => (
+                    <th key={k} onClick={() => toggleSort(k)}
+                      style={{ textAlign: "left", padding: "12px 20px", fontSize: 12, fontWeight: 700, color: t.muted, textTransform: "uppercase", letterSpacing: ".05em", cursor: "pointer", userSelect: "none", whiteSpace: "nowrap" }}>
+                      {h}{arrow(k)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((l, i) => (
+                  <tr key={`${l.learner_id}-${l.path_id}`} style={{ borderBottom: i < shown.length - 1 ? `1px solid ${t.line}` : "none" }}>
+                    <td style={{ padding: "14px 20px", fontWeight: 500 }}>{l.email}</td>
+                    <td style={{ padding: "14px 20px", color: t.muted }}>{l.path_title}</td>
+                    <td style={{ padding: "14px 20px" }}><AttentionBadge status={l.status} /></td>
+                    <td style={{ padding: "14px 20px" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                        <div style={{ flex: 1, maxWidth: 120, height: 6, background: t.surfaceAlt, borderRadius: 3, overflow: "hidden" }}>
+                          <div style={{ height: "100%", width: `${progress(l) * 100}%`, background: "#1f9d6b", borderRadius: 3 }} />
+                        </div>
+                        <span style={{ fontSize: 13, color: t.muted }}>{l.blocks_passed}/{l.blocks_total}</span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {sorted.length > limit && (
+            <div style={{ padding: 14, textAlign: "center", borderTop: `1px solid ${t.line}` }}>
+              <Button variant="ghost" onClick={() => setLimit((n) => n + PAGE_SIZE)}>
+                Carregar mais ({sorted.length - limit} restantes)
+              </Button>
+            </div>
+          )}
+        </Card>
+      )}
+    </div>
   );
 }
 
