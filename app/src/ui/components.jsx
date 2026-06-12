@@ -55,7 +55,7 @@ export function Tag({ kind }) {
 export function ThemeToggle({ onDark = false }) {
   const { t, dark, toggle } = useTheme();
   return <button onClick={toggle} title="Alternar tema"
-    style={{ width: 34, height: 34, borderRadius: 999, border: 0, background: "transparent", cursor: "pointer", fontSize: 18, fontWeight: 700, outline: "none", display: "grid", placeItems: "center", color: onDark ? "#fff" : t.text, opacity: onDark ? 1 : 0.95 }}>{dark ? "☀" : "☾"}</button>;
+    style={{ width: 36, height: 36, borderRadius: 999, border: 0, background: "transparent", cursor: "pointer", fontSize: 18, fontWeight: 700, outline: "none", display: "grid", placeItems: "center", color: onDark ? "#fff" : t.text, opacity: onDark ? 1 : 0.95, flex: "0 0 36px" }}>{dark ? "☀" : "☾"}</button>;
 }
 
 export function RoleChip({ role = "professor", name, avatarUrl }) {

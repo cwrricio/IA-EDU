@@ -29,7 +29,7 @@ export default function Bell() {
   return (
     <div ref={ref} style={{ position: "relative" }}>
       <button onClick={toggle} title="Notificações"
-        style={{ position: "relative", width: 34, height: 34, borderRadius: 999, border: 0, background: "transparent", color: t.muted, cursor: "pointer", display: "grid", placeItems: "center", outline: "none" }}>
+        style={{ position: "relative", width: 36, height: 36, borderRadius: 999, border: 0, background: "transparent", color: t.muted, cursor: "pointer", display: "grid", placeItems: "center", outline: "none", flex: "0 0 36px" }}>
         <Icon d={BELL} size={18} />
         {data.unread > 0 && (
           <span style={{ position: "absolute", top: -5, right: -5, minWidth: 18, height: 18, padding: "0 4px", borderRadius: 999, background: "#ef4444", color: "#fff", fontSize: 11, fontWeight: 700, display: "grid", placeItems: "center", boxSizing: "border-box" }}>

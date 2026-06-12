@@ -44,12 +44,13 @@ export default function Shell({ active, nav = DEFAULT_NAV, onNav, onLogout, role
         </div>
       </aside>
       <main style={{ flex: 1, height: "100vh", overflow: "auto", position: "relative" }}>
-        <div style={{ position: "sticky", top: 0, zIndex: 5, display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, padding: "12px 32px", background: t.dark ? "rgba(20,28,40,.82)" : "rgba(251,251,252,.82)", backdropFilter: "blur(6px)", borderBottom: `1px solid ${t.line}` }}>
+        {/* topbar action row (#2): all controls share a 36px line height and are vertically centered */}
+        <div style={{ position: "sticky", top: 0, zIndex: 5, display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, padding: "12px 32px", minHeight: 36, background: t.dark ? "rgba(20,28,40,.82)" : "rgba(251,251,252,.82)", backdropFilter: "blur(6px)", borderBottom: `1px solid ${t.line}` }}>
           {topRight}
           <button onClick={onProfile} title="Meu perfil"
-            style={{ display: "flex", alignItems: "center", gap: 8, border: 0, background: "transparent", cursor: onProfile ? "pointer" : "default", padding: 0 }}>
+            style={{ display: "flex", alignItems: "center", height: 36, border: 0, background: "transparent", cursor: onProfile ? "pointer" : "default", padding: 0 }}>
             {avatarUrl
-              ? <img src={avatarUrl} alt="" style={{ width: 32, height: 32, borderRadius: 999, objectFit: "cover", border: `2px solid ${t.line}` }} />
+              ? <img src={avatarUrl} alt="" style={{ width: 36, height: 36, borderRadius: 999, objectFit: "cover", border: `2px solid ${t.line}`, display: "block" }} />
               : <RoleChip role={role} name={name} />}
           </button>
           <ThemeToggle />
