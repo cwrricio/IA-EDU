@@ -15,10 +15,31 @@ from services.db import engine  # noqa: E402
 from services.auth import hash_password  # noqa: E402
 
 STUDENT = ("Estudante", "estudante@mentoria.edu", "estudante123")
+ADMIN = ("Admin", "admin@mentoria.edu", "admin123")
 ENROLL_CLASSES = (2, 3)  # classes that point at paths with blocks
 
 
+def _upsert_user(c, username, email, password, role):
+    """Idempotent: create the user or reset its password/role. Returns the id."""
+    uid = c.execute(text("SELECT id FROM users WHERE email=:e"), {"e": email}).scalar()
+    if uid:
+        c.execute(text("UPDATE users SET password_hash=:h, role=:r WHERE id=:i"),
+                  {"h": hash_password(password), "r": role, "i": uid})
+        print(f"{role} exists (id={uid}) — password reset")
+        return uid
+    uid = c.execute(text(
+        "INSERT INTO users (username,email,password_hash,role) "
+        "VALUES (:u,:e,:h,:r) RETURNING id"),
+        {"u": username, "e": email, "h": hash_password(password), "r": role}).scalar()
+    print(f"created {role} id={uid}")
+    return uid
+
+
 def main():
+    # Super-user admin: full access to everything (admin@mentoria.edu / admin123)
+    with engine.begin() as c:
+        _upsert_user(c, ADMIN[0], ADMIN[1], ADMIN[2], "admin")
+
     with engine.begin() as c:
         uid = c.execute(text("SELECT id FROM users WHERE email=:e"), {"e": STUDENT[1]}).scalar()
         if uid:

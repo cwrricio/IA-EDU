@@ -13,13 +13,14 @@ export default function EducatorShell({ active, children }) {
   const user = currentUser() || {};
   const [avatar, setAvatar] = useState(null);
   useEffect(() => { api.getProfile().then((p) => setAvatar(p.avatar_url)).catch(() => {}); }, []);
+  const isAdmin = user.role === "admin";
   return (
     <Shell
       active={active}
       nav={NAV}
-      name={user.username || "Educador"}
-      role={user.role === "learner" ? "aluno" : "professor"}
-      subtitle="Educador"
+      name={user.username || (isAdmin ? "Admin" : "Educador")}
+      role={isAdmin ? "admin" : user.role === "learner" ? "aluno" : "professor"}
+      subtitle={isAdmin ? "Administrador" : "Educador"}
       avatarUrl={avatar}
       topRight={<Bell />}
       onProfile={() => navigate("/perfil")}

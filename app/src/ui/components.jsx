@@ -60,13 +60,16 @@ export function ThemeToggle({ onDark = false }) {
 
 export function RoleChip({ role = "professor", name, avatarUrl }) {
   const { t } = useTheme();
-  const prof = role === "professor";
+  const admin = role === "admin";
+  const prof = role === "professor" || admin;
+  const label = admin ? "Admin" : prof ? "Professor" : "Aluno";
+  const avBg = admin ? "#6b3fd0" : prof ? t.blueBtn : t.orange;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8, padding: "5px 12px 5px 6px", borderRadius: 999, background: t.dark ? t.surfaceAlt : "#fff", border: `1px solid ${t.line}`, fontSize: 13.5, fontWeight: 600, color: t.text }}>
-      <span style={{ width: 26, height: 26, borderRadius: 999, overflow: "hidden", background: prof ? t.blueBtn : t.orange, color: "#fff", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 700, flex: "0 0 26px" }}>
+      <span style={{ width: 26, height: 26, borderRadius: 999, overflow: "hidden", background: avBg, color: "#fff", display: "grid", placeItems: "center", fontSize: 13, fontWeight: 700, flex: "0 0 26px" }}>
         {avatarUrl ? <img src={avatarUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : (name || "U")[0]}
       </span>
-      {name || (prof ? "Professor" : "Aluno")} · {prof ? "Professor" : "Aluno"}
+      {name || label} · {label}
     </span>
   );
 }

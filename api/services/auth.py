@@ -71,9 +71,12 @@ def get_current_user(creds: HTTPAuthorizationCredentials = Depends(_bearer)) -> 
 
 
 def require_role(*roles: str):
-    """Dependency factory enforcing the caller's role server-side (ADR-0013)."""
+    """Dependency factory enforcing the caller's role server-side (ADR-0013).
+
+    `admin` is a super-user: it passes every role gate (admin "faz tudo que o
+    sistema faz"). Educators/learners are still restricted to their own gates."""
     def _checker(user: dict = Depends(get_current_user)) -> dict:
-        if user["role"] not in roles:
+        if user["role"] != "admin" and user["role"] not in roles:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permissão insuficiente")
         return user
     return _checker

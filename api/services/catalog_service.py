@@ -3,15 +3,17 @@
 from services.db import fetch_all
 
 
-def educator_paths(educator_id: int):
-    """Learning Paths whose Course is owned by this Educator, with counts."""
+def educator_paths(educator_id: int, is_admin: bool = False):
+    """Learning Paths whose Course is owned by this Educator, with counts.
+    An admin (super-user) sees every educator's Paths."""
+    where = "TRUE" if is_admin else "c.created_by = :u"
     return fetch_all(
-        """SELECT lp.id, lp.title, lp.status, c.title AS course_title,
+        f"""SELECT lp.id, lp.title, lp.status, c.title AS course_title,
                   (SELECT count(*) FROM blocks b  WHERE b.learning_path_id = lp.id) AS block_count,
                   (SELECT count(*) FROM classes cl WHERE cl.learning_path_id = lp.id) AS class_count
            FROM learning_paths lp
            JOIN courses c ON c.id = lp.course_id
-           WHERE c.created_by = :u
+           WHERE {where}
            ORDER BY lp.id""",
         u=educator_id,
     )

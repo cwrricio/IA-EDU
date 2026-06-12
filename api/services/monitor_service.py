@@ -105,14 +105,17 @@ def path_attempt_detail(path_id: int) -> dict:
     return {"path_id": path_id, "path_title": path["title"] if path else "", "learners": out}
 
 
-def class_stats(educator_id: int) -> dict:
-    """Return analytics for all paths in classes the educator created."""
+def class_stats(educator_id: int, is_admin: bool = False) -> dict:
+    """Return analytics for all paths in classes the educator created.
+    An admin (super-user) sees every class across all educators."""
+    paths_where = "" if is_admin else "WHERE cl.created_by = :eid"
+    enr_where = "" if is_admin else "AND cl.created_by = :eid"
     with engine.connect() as c:
-        paths = c.execute(text("""
+        paths = c.execute(text(f"""
             SELECT DISTINCT lp.id AS path_id, lp.title AS path_title
             FROM learning_paths lp
             JOIN classes cl ON cl.learning_path_id = lp.id
-            WHERE cl.created_by = :eid
+            {paths_where}
             ORDER BY lp.id
         """), {"eid": educator_id}).mappings().fetchall()
 
@@ -125,12 +128,12 @@ def class_stats(educator_id: int) -> dict:
                 WHERE learning_path_id = :pid ORDER BY sort_order
             """), {"pid": path_id}).mappings().fetchall()
 
-            enrollments = c.execute(text("""
+            enrollments = c.execute(text(f"""
                 SELECT e.id, e.learner_id, u.email AS learner_email
                 FROM enrollments e
                 JOIN classes cl ON e.class_id = cl.id
                 JOIN users u ON e.learner_id = u.id
-                WHERE cl.learning_path_id = :pid AND cl.created_by = :eid
+                WHERE cl.learning_path_id = :pid {enr_where}
             """), {"pid": path_id, "eid": educator_id}).mappings().fetchall()
 
             enrollment_ids = [e["id"] for e in enrollments]
