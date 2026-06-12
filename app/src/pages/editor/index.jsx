@@ -1,27 +1,35 @@
-// Structured WYSIWYG Base-Version editor (rework): you edit INSIDE the slide design-system —
+// Structured WYSIWYG Base-Version editor: you edit INSIDE the slide design-system —
 // what you type is exactly what the learner sees (same SlideShell chrome, same styles).
-// The freeform canvas was dropped: it produced `layout` JSON that overrode the design-system
-// in the learner view (and clipped long text). Saving now clears any legacy layout, so an
-// edited block always renders as design-system again. Editing happens full-width in the
-// center (no cramped right panel) — quiz questions included.
+// The freeform canvas (x/y elements) stays gone — it clipped long text in the learner view.
+// What we DID bring back from the old canvas, but inside the design-system:
+//   • inline formatting (bold / italic / underline / color) via a floating toolbar, stored as
+//     light HTML in the same text fields and rendered identically by ContentBody (sanitizeRich);
+//   • reorder the slide's sections (title / text / key-points / image / callouts) with ↑/↓,
+//     persisted as layout.order (no `elements`, so the freeform renderer never activates);
+//   • zoom in / out of the lamina, and drag-and-drop an image file straight onto the slide.
 import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api, { currentUser } from "../../services/api";
 import { useTheme, FONT, Owl, Button, Icon, ICONS, RoleChip, ThemeToggle } from "../../ui";
 import ConfirmModal from "../../components/ConfirmModal";
-import { SlideShell, ContentBody } from "../bloco";
+import { SlideShell, ContentBody, SECTION_KEYS } from "../bloco";
 
 const STAGE_LABEL = {
   problematizacao: "Problematização", objetivos: "Objetivos", conteudo: "Conteúdo",
   block_recap: "Resumo pré-prova", block_summary: "Resumo do bloco",
   quiz_diagnostico: "Quiz diagnóstico", quiz_avaliativo: "Quiz avaliativo",
 };
+const SECTION_LABEL = { title: "Título", body: "Texto", bullets: "Pontos-chave", images: "Imagem", callouts: "Bloquinhos" };
+const COLORS = ["#0f172a", "#2563eb", "#1f9d6b", "#dc2626", "#d97706", "#7c3aed"];
 
 const autoGrow = (el) => { if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } };
 
-// Borderless auto-growing textarea that inherits the final design-system typography, so the
-// editing experience *is* the final look. Declared at module level (stable identity — a
-// nested declaration would remount and drop focus on every keystroke).
+// Run a formatting command on the focused RichField. styleWithCSS is OFF for bold/italic/underline
+// (so they serialise as <b>/<i>/<u>) and ON for foreColor (so it serialises as <span style=color>) —
+// exactly the tags sanitizeRich keeps.
+const exec = (cmd, val) => { document.execCommand("styleWithCSS", false, cmd === "foreColor"); document.execCommand(cmd, false, val); };
+
+// ---------- plain auto-growing textarea (used for quiz fields, which are rendered as plain text) ----------
 function GrowField({ value, onChange, onFocus, placeholder, textStyle }) {
   return (
     <textarea rows={1} ref={autoGrow} value={value || ""} placeholder={placeholder}
@@ -33,70 +41,141 @@ function GrowField({ value, onChange, onFocus, placeholder, textStyle }) {
   );
 }
 
-// ---------- content slide editor — mirrors ContentBody styles 1:1 ----------
-function ContentEditor({ t, slide, patch, onSnap, onUpload, onGenImage, onDetachImage, genBusy }) {
+// ---------- rich (formatted) field: contentEditable that holds the same HTML ContentBody renders ----------
+// Uncontrolled by design: we push `value` into the DOM only when the field is NOT focused, so typing
+// (and execCommand formatting) never resets the caret. `single` blocks Enter for one-line fields.
+function RichField({ value, onChange, onFocus, placeholder, textStyle, single }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || document.activeElement === el) return;
+    const html = value || "";
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }, [value]);
+  return (
+    <div ref={ref} contentEditable suppressContentEditableWarning className="rf" data-ph={placeholder}
+      onFocus={onFocus}
+      onInput={(e) => { let h = e.currentTarget.innerHTML; if (h === "<br>") h = ""; onChange(h); }}
+      onKeyDown={single ? (e) => { if (e.key === "Enter") e.preventDefault(); } : undefined}
+      style={{ display: "block", width: "100%", boxSizing: "border-box", outline: "none",
+               whiteSpace: "pre-wrap", wordBreak: "break-word", ...textStyle }} />
+  );
+}
+
+// Sticky formatting toolbar — acts on whichever RichField is focused (selection kept via mousedown preventDefault).
+function FormatToolbar({ t }) {
+  const btn = { border: `1px solid ${t.line}`, background: t.surface, color: t.text, borderRadius: 7, width: 30, height: 28, cursor: "pointer", fontSize: 14, display: "grid", placeItems: "center" };
+  const hold = (fn) => (e) => { e.preventDefault(); fn(); };
+  return (
+    <div style={{ position: "sticky", top: 0, zIndex: 5, display: "flex", alignItems: "center", gap: 6, padding: "8px 10px", marginBottom: 10, background: t.surfaceAlt, border: `1px solid ${t.line}`, borderRadius: 10 }}>
+      <button title="Negrito (selecione o texto)" onMouseDown={hold(() => exec("bold"))} style={{ ...btn, fontWeight: 800 }}>B</button>
+      <button title="Itálico" onMouseDown={hold(() => exec("italic"))} style={{ ...btn, fontStyle: "italic" }}>I</button>
+      <button title="Sublinhado" onMouseDown={hold(() => exec("underline"))} style={{ ...btn, textDecoration: "underline" }}>U</button>
+      <span style={{ width: 1, height: 20, background: t.line, margin: "0 2px" }} />
+      <span style={{ fontSize: 12, color: t.muted }}>cor:</span>
+      {COLORS.map((c) => (
+        <button key={c} title="Aplicar cor ao texto selecionado" onMouseDown={hold(() => exec("foreColor", c))}
+          style={{ width: 20, height: 20, borderRadius: 5, border: `1px solid ${t.line}`, background: c, cursor: "pointer" }} />
+      ))}
+      <span style={{ marginLeft: "auto", fontSize: 11.5, color: t.muted }}>selecione o texto e clique</span>
+    </div>
+  );
+}
+
+// header strip above each reorderable section: label + ↑/↓
+function SectionBar({ t, label, idx, count, onUp, onDown }) {
+  const ctl = (disabled) => ({ border: `1px solid ${t.line}`, background: t.surface, color: disabled ? t.line : t.muted, borderRadius: 6, width: 24, height: 22, cursor: disabled ? "default" : "pointer", fontSize: 12, lineHeight: 1, display: "grid", placeItems: "center" });
+  return (
+    <div className="secbar" style={{ display: "flex", alignItems: "center", gap: 8, margin: "2px 0 6px", fontSize: 11, color: t.muted }}>
+      <span style={{ textTransform: "uppercase", letterSpacing: ".06em", fontWeight: 700 }}>{label}</span>
+      <div style={{ flex: 1, height: 1, background: t.line }} />
+      <button title="Mover para cima" disabled={idx === 0} onClick={onUp} style={ctl(idx === 0)}>↑</button>
+      <button title="Mover para baixo" disabled={idx === count - 1} onClick={onDown} style={ctl(idx === count - 1)}>↓</button>
+    </div>
+  );
+}
+
+// ---------- content slide editor — mirrors ContentBody styles 1:1, sections reorderable ----------
+function ContentEditor({ t, slide, patch, onSnap, onUpload, onGenImage, onDetachImage, genBusy, moveSection }) {
   const bullets = Array.isArray(slide.bullets) ? slide.bullets : [];
   const callouts = Array.isArray(slide.callouts) ? slide.callouts : [];
   const setBullets = (b) => patch({ bullets: b });
   const setCallouts = (c) => patch({ callouts: c });
 
-  return (
-    <div>
-      <GrowField value={slide.title} onFocus={onSnap} onChange={(v) => patch({ title: v })}
+  // which sections apply to this stage (callouts only for "conteudo"); ordered by slide.order
+  const applicable = SECTION_KEYS.filter((k) => k !== "callouts" || slide.stage_type === "conteudo");
+  const stored = Array.isArray(slide.order) ? slide.order.filter((k) => applicable.includes(k)) : [];
+  const order = [...stored, ...applicable.filter((k) => !stored.includes(k))];
+
+  const editors = {
+    title: (
+      <RichField value={slide.title} onFocus={onSnap} onChange={(v) => patch({ title: v })} single
         placeholder="Título do slide"
         textStyle={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.4px", margin: "0 0 16px", color: t.text, lineHeight: 1.25 }} />
-      <GrowField value={slide.body} onFocus={onSnap} onChange={(v) => patch({ body: v })}
+    ),
+    body: (
+      <RichField value={slide.body} onFocus={onSnap} onChange={(v) => patch({ body: v })}
         placeholder="Texto do slide…"
         textStyle={{ fontSize: 17.5, lineHeight: 1.7, margin: "0 0 16px", color: t.text }} />
-
-      {/* bullets — the blue key-points card from the design-system */}
-      {(bullets.length > 0 || slide.stage_type === "objetivos") && (
-        <div style={{ background: t.blueSoft, border: `1px solid ${t.blueBtn}22`, borderRadius: 14, padding: "14px 20px", margin: "4px 0 16px" }}>
-          {bullets.map((bb, i) => (
-            <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
-              <span style={{ color: t.text, paddingTop: 6 }}>•</span>
-              <GrowField value={typeof bb === "string" ? bb : bb.text || ""} onFocus={onSnap}
-                onChange={(v) => setBullets(bullets.map((x, j) => (j === i ? v : x)))}
-                placeholder={`Item ${i + 1}`}
-                textStyle={{ fontSize: 16, lineHeight: 1.9, color: t.text }} />
-              <button onClick={() => { onSnap(); setBullets(bullets.filter((_, j) => j !== i)); }}
-                style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 16, paddingTop: 4 }}>×</button>
-            </div>
-          ))}
-          <button onClick={() => { onSnap(); setBullets([...bullets, ""]); }}
-            style={{ marginTop: 6, border: `1px dashed ${t.blueBtn}55`, borderRadius: 8, background: "transparent", color: t.blueBtn, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: "6px 12px" }}>+ Item</button>
-        </div>
-      )}
-      {bullets.length === 0 && slide.stage_type !== "objetivos" && (
-        <button onClick={() => { onSnap(); setBullets([""]); }}
-          style={{ margin: "0 0 16px", border: `1px dashed ${t.dash}`, borderRadius: 8, background: "transparent", color: t.blueBtn, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: "6px 12px" }}>+ Pontos-chave</button>
-      )}
-
-      {/* images — shown exactly as the learner sees them */}
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start", marginTop: 8 }}>
-        {(slide.images || []).map((im) => (
-          <div key={im.id} style={{ position: "relative" }}>
-            <img src={im.url} alt={im.alt_text || ""}
-              style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 14, border: `1px solid ${t.line}`, display: "block" }} />
-            <button onClick={() => onDetachImage(im.id)} title="Remover imagem"
-              style={{ position: "absolute", top: 8, right: 8, width: 26, height: 26, borderRadius: 8, border: 0, background: "rgba(15,23,42,.6)", color: "#fff", cursor: "pointer", fontSize: 15, display: "grid", placeItems: "center" }}>×</button>
+    ),
+    bullets: (bullets.length > 0 || slide.stage_type === "objetivos") ? (
+      <div style={{ background: t.blueSoft, border: `1px solid ${t.blueBtn}22`, borderRadius: 14, padding: "14px 20px", margin: "4px 0 16px" }}>
+        {bullets.map((bb, i) => (
+          <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 8 }}>
+            <span style={{ color: t.text, paddingTop: 6 }}>•</span>
+            <RichField value={typeof bb === "string" ? bb : bb.text || ""} onFocus={onSnap}
+              onChange={(v) => setBullets(bullets.map((x, j) => (j === i ? v : x)))}
+              placeholder={`Item ${i + 1}`}
+              textStyle={{ fontSize: 16, lineHeight: 1.9, color: t.text }} />
+            <button onClick={() => { onSnap(); setBullets(bullets.filter((_, j) => j !== i)); }}
+              style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 16, paddingTop: 4 }}>×</button>
           </div>
         ))}
+        <button onClick={() => { onSnap(); setBullets([...bullets, ""]); }}
+          style={{ marginTop: 6, border: `1px dashed ${t.blueBtn}55`, borderRadius: 8, background: "transparent", color: t.blueBtn, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: "6px 12px" }}>+ Item</button>
       </div>
-      <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-        <label style={{ border: `1px dashed ${t.dash}`, borderRadius: 9, background: t.surfaceAlt, color: t.text, cursor: "pointer", padding: "8px 14px", fontSize: 13, fontWeight: 600 }}>
-          📤 Enviar imagem<input type="file" accept="image/*" onChange={onUpload} style={{ display: "none" }} />
-        </label>
-        <button onClick={onGenImage} disabled={genBusy}
-          style={{ border: `1px dashed ${t.blueBtn}66`, borderRadius: 9, background: t.blueSoft, color: t.blueBtn, cursor: "pointer", padding: "8px 14px", fontSize: 13, fontWeight: 700, opacity: genBusy ? 0.6 : 1 }}>
-          {genBusy ? "Gerando…" : "✦ Gerar imagem com IA"}
-        </button>
+    ) : (
+      <button onClick={() => { onSnap(); setBullets([""]); }}
+        style={{ margin: "0 0 16px", border: `1px dashed ${t.dash}`, borderRadius: 8, background: "transparent", color: t.blueBtn, fontWeight: 600, cursor: "pointer", fontSize: 13, padding: "6px 12px" }}>+ Pontos-chave</button>
+    ),
+    images: (
+      <div style={{ margin: "4px 0 16px" }}>
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
+          {(slide.images || []).map((im) => (
+            <div key={im.id} style={{ position: "relative" }}>
+              <img src={im.url} alt={im.alt_text || ""}
+                style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 14, border: `1px solid ${t.line}`, display: "block" }} />
+              <button onClick={() => onDetachImage(im.id)} title="Remover imagem"
+                style={{ position: "absolute", top: 8, right: 8, width: 26, height: 26, borderRadius: 8, border: 0, background: "rgba(15,23,42,.6)", color: "#fff", cursor: "pointer", fontSize: 15, display: "grid", placeItems: "center" }}>×</button>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 8, marginTop: (slide.images || []).length ? 12 : 0 }}>
+          <label style={{ border: `1px dashed ${t.dash}`, borderRadius: 9, background: t.surfaceAlt, color: t.text, cursor: "pointer", padding: "8px 14px", fontSize: 13, fontWeight: 600 }}>
+            📤 Enviar imagem<input type="file" accept="image/*" onChange={onUpload} style={{ display: "none" }} />
+          </label>
+          <button onClick={onGenImage} disabled={genBusy}
+            style={{ border: `1px dashed ${t.blueBtn}66`, borderRadius: 9, background: t.blueSoft, color: t.blueBtn, cursor: "pointer", padding: "8px 14px", fontSize: 13, fontWeight: 700, opacity: genBusy ? 0.6 : 1 }}>
+            {genBusy ? "Gerando…" : "✦ Gerar imagem com IA"}
+          </button>
+          <span style={{ alignSelf: "center", fontSize: 12, color: t.muted }}>ou arraste uma imagem para a lâmina</span>
+        </div>
       </div>
+    ),
+    callouts: slide.stage_type === "conteudo"
+      ? <CalloutsEditor t={t} callouts={callouts} setCallouts={setCallouts} onSnap={onSnap} />
+      : null,
+  };
 
-      {/* callouts — the design-system "bloquinhos", editable in place */}
-      {slide.stage_type === "conteudo" && (
-        <CalloutsEditor t={t} callouts={callouts} setCallouts={setCallouts} onSnap={onSnap} />
-      )}
+  return (
+    <div>
+      {order.map((key, idx) => (
+        <div key={key}>
+          <SectionBar t={t} label={SECTION_LABEL[key]} idx={idx} count={order.length}
+            onUp={() => moveSection(order, key, -1)} onDown={() => moveSection(order, key, +1)} />
+          {editors[key]}
+        </div>
+      ))}
     </div>
   );
 }
@@ -110,10 +189,9 @@ const CALLOUT_META = {
 function CalloutsEditor({ t, callouts, setCallouts, onSnap }) {
   const upd = (i, p) => setCallouts(callouts.map((c, j) => (j === i ? { ...c, ...p } : c)));
   return (
-    <div style={{ marginTop: 20 }}>
+    <div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 14 }}>
         {callouts.map((c, i) => {
-          const [icon] = CALLOUT_META[c.kind] || CALLOUT_META.revise;
           const itens = c.itens || [];
           return (
             <div key={i} style={{ border: `1px solid ${t.line}`, borderRadius: 14, padding: "14px 16px", background: t.surface }}>
@@ -123,17 +201,23 @@ function CalloutsEditor({ t, callouts, setCallouts, onSnap }) {
                   style={{ border: 0, background: "transparent", fontSize: 16, cursor: "pointer", width: 34, color: t.text }}>
                   <option value="revise">📖</option><option value="aprofunde">🔎</option><option value="lembre">📌</option>
                 </select>
-                <GrowField value={c.titulo} onFocus={onSnap} onChange={(v) => upd(i, { titulo: v })}
+                <RichField value={c.titulo} onFocus={onSnap} onChange={(v) => upd(i, { titulo: v })} single
                   placeholder={CALLOUT_META[c.kind]?.[1] || "Título"}
                   textStyle={{ fontWeight: 700, color: t.blueBtn, fontSize: 14.5 }} />
                 <button onClick={() => { onSnap(); setCallouts(callouts.filter((_, j) => j !== i)); }} title="Remover bloquinho"
                   style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 15 }}>🗑</button>
               </div>
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ fontSize: 11, color: t.muted, marginBottom: 4 }}>Conteúdo expandido (abre na barra lateral do aluno):</div>
+                <RichField value={c.detalhe} onFocus={onSnap} onChange={(v) => upd(i, { detalhe: v })}
+                  placeholder="Texto aprofundado — exemplos, analogias, passo a passo…"
+                  textStyle={{ fontSize: 13.5, lineHeight: 1.6, color: t.text, background: t.surfaceAlt, border: `1px solid ${t.line}`, borderRadius: 8, padding: "8px 10px", minHeight: 60 }} />
+              </div>
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {itens.map((it, j) => (
                   <li key={j} style={{ fontSize: 14, lineHeight: 1.7, color: t.text }}>
                     <div style={{ display: "flex", gap: 6 }}>
-                      <GrowField value={it} onFocus={onSnap}
+                      <RichField value={it} onFocus={onSnap}
                         onChange={(v) => upd(i, { itens: itens.map((x, k) => (k === j ? v : x)) })}
                         placeholder="Tópico" textStyle={{ fontSize: 14, lineHeight: 1.7, color: t.text }} />
                       <button onClick={() => { onSnap(); upd(i, { itens: itens.filter((_, k) => k !== j) }); }}
@@ -160,7 +244,7 @@ function CalloutsEditor({ t, callouts, setCallouts, onSnap }) {
   );
 }
 
-// ---------- quiz slide editor — full-width, one card per question ----------
+// ---------- quiz slide editor — full-width, one card per question (plain text fields) ----------
 function QuizEditor({ t, quiz, patchQuestion, onSnap }) {
   if (!quiz?.questions?.length) return <p style={{ color: t.muted }}>Este quiz não tem questões.</p>;
   return (
@@ -203,11 +287,13 @@ function QuizEditor({ t, quiz, patchQuestion, onSnap }) {
 function Thumb({ t, slide }) {
   const snippet = slide.quiz
     ? `${slide.quiz.questions?.length || 0} questões`
-    : (slide.body || (slide.bullets || []).join(" · ") || "").slice(0, 70);
+    : (slide.body || (slide.bullets || []).map((b) => (typeof b === "string" ? b : b.text || "")).join(" · ") || "")
+        .replace(/<[^>]*>/g, "").slice(0, 70);
+  const title = (slide.title || "").replace(/<[^>]*>/g, "") || "(sem título)";
   return (
-    <div style={{ fontSize: 11, color: t.text, lineHeight: 1.35 }}>
-      <div style={{ fontWeight: 700, marginBottom: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{slide.title || "(sem título)"}</div>
-      <div style={{ color: t.muted, maxHeight: 28, overflow: "hidden" }}>{snippet}</div>
+    <div style={{ fontSize: 11, color: t.text, lineHeight: 1.35, overflow: "hidden" }}>
+      <div style={{ fontWeight: 700, marginBottom: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</div>
+      <div style={{ color: t.muted, maxHeight: 28, overflow: "hidden", wordBreak: "break-word" }}>{snippet}</div>
       {(slide.images || []).length > 0 && <div style={{ marginTop: 2 }}>🖼 {(slide.images).length}</div>}
     </div>
   );
@@ -228,11 +314,16 @@ export default function EditorPage() {
   const [confirmDelSlide, setConfirmDelSlide] = useState(null);
   const [genBusy, setGenBusy] = useState(false);
   const [avatar, setAvatar] = useState(null);
+  const [zoom, setZoom] = useState(1);
+  const [dropping, setDropping] = useState(false);
 
   useEffect(() => { api.getProfile().then((p) => setAvatar(p.avatar_url)).catch(() => {}); }, []);
   useEffect(() => {
-    api.getBlockSlides(blockId).then((d) => { setBlock(d.block); setSlides(d.slides); })
-      .catch(() => setBlock({ error: true }));
+    api.getBlockSlides(blockId).then((d) => {
+      setBlock(d.block);
+      // hoist any stored section order onto the slide so the editor and renderer agree
+      setSlides((d.slides || []).map((s) => ({ ...s, order: s.layout && Array.isArray(s.layout.order) ? s.layout.order : undefined })));
+    }).catch(() => setBlock({ error: true }));
   }, [blockId]);
 
   const cur = slides[sel] || {};
@@ -255,20 +346,32 @@ export default function EditorPage() {
       ? { ...s, quiz: { ...s.quiz, questions: s.quiz.questions.map((q, j) => (j === qi ? { ...q, ...p } : q)) } } : s)));
     setDirty(true);
   };
+  // reorder a design-system section within the current slide
+  const moveSection = (order, key, dir) => {
+    const i = order.indexOf(key); const j = i + dir;
+    if (i < 0 || j < 0 || j >= order.length) return;
+    const next = order.slice(); [next[i], next[j]] = [next[j], next[i]];
+    snap(); patch({ order: next });
+  };
 
   // --- images (linked to the slide; identical to what the learner sees) ---
   const addImage = (img) => patch({ images: [...(cur.images || []), { id: img.image_id, url: img.url, alt_text: "" }] });
-  const onUpload = async (e) => {
-    const file = e.target.files?.[0]; if (!file) return;
+  const uploadFile = async (file) => {
+    if (!file || !cur.id) return;
     try { snap(); addImage(await api.uploadSlideImage(cur.id, file)); flash("ok", "Imagem adicionada ✓"); }
     catch (er) { flash("warn", er?.response?.data?.detail || "Falha no upload."); }
-    e.target.value = "";
+  };
+  const onUpload = async (e) => { const f = e.target.files?.[0]; await uploadFile(f); e.target.value = ""; };
+  const onDrop = async (e) => {
+    e.preventDefault(); setDropping(false);
+    const file = [...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith("image/"));
+    if (file) await uploadFile(file);
   };
   const onGenImage = async () => {
     if (!cur.id || genBusy) return;
     setGenBusy(true); flash("ok", "Gerando imagem com IA… (até ~30s)");
     try {
-      const subject = (cur.title || block?.title || "ilustração do conteúdo").slice(0, 200);
+      const subject = ((cur.title || block?.title || "ilustração do conteúdo").replace(/<[^>]*>/g, "")).slice(0, 200);
       snap();
       addImage(await api.generateSlideImage(cur.id, `Ilustração didática, estilo flat moderno, sem texto, para: ${subject}`));
       flash("ok", "Imagem gerada por IA ✓");
@@ -298,8 +401,8 @@ export default function EditorPage() {
     } catch (e) { flash("warn", e?.response?.data?.detail || "Falha ao excluir slide."); }
   };
 
-  // --- save: structured fields only; layout:null clears any legacy freeform layout so the
-  // learner view returns to the design-system rendering ---
+  // --- save: structured fields + section order in layout.order (NO freeform `elements`, so the
+  // learner view stays in the design-system) ---
   const save = async () => {
     setSaving(true);
     try {
@@ -307,11 +410,11 @@ export default function EditorPage() {
         id: s.id,
         title: s.title ?? null,
         body: s.body ?? null,
-        bullets: Array.isArray(s.bullets) ? s.bullets.filter((b) => String(b).trim()) : s.bullets ?? null,
+        bullets: Array.isArray(s.bullets) ? s.bullets.filter((b) => String(typeof b === "string" ? b : b.text || "").trim()) : s.bullets ?? null,
         callouts: Array.isArray(s.callouts)
           ? s.callouts.map((c) => ({ ...c, itens: (c.itens || []).filter((x) => String(x).trim()) }))
           : s.callouts ?? null,
-        layout: null,
+        layout: Array.isArray(s.order) && s.order.length ? { order: s.order } : null,
         quiz: s.quiz ? { questions: s.quiz.questions.map((q) => ({ id: q.id, body: q.body, answer_index: q.answer_index, alternatives: q.alternatives })) } : undefined,
       })));
       setDirty(false);
@@ -323,8 +426,12 @@ export default function EditorPage() {
   if (!block) return <Center t={t}>Carregando…</Center>;
   if (block.error) return <Center t={t}>Não foi possível abrir o bloco (você é o dono?).</Center>;
 
+  const zoomBtn = { border: `1px solid rgba(255,255,255,.3)`, background: "rgba(255,255,255,.14)", color: "#fff", width: 28, height: 28, borderRadius: 8, cursor: "pointer", fontSize: 16, display: "grid", placeItems: "center" };
+
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: t.bg, fontFamily: FONT, color: t.text }}>
+      {/* placeholder styling for the contentEditable rich fields */}
+      <style>{`.rf:empty:before{content:attr(data-ph);color:${t.muted};opacity:.7;pointer-events:none}`}</style>
       {/* header */}
       <header style={{ background: t.blueBar, color: "#fff", padding: "10px 20px", display: "flex", alignItems: "center", justifyContent: "space-between", flex: "0 0 auto" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -333,6 +440,12 @@ export default function EditorPage() {
           <div><div style={{ fontSize: 15.5, fontWeight: 700 }}>{block.title}</div><div style={{ fontSize: 12, opacity: .9 }}>Editor da versão-base{dirty ? " · não salvo" : ""}</div></div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {/* zoom */}
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <button title="Diminuir zoom" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.1).toFixed(2)))} style={zoomBtn}>−</button>
+            <button title="Restaurar zoom" onClick={() => setZoom(1)} style={{ ...zoomBtn, width: 48, fontSize: 12, fontWeight: 700 }}>{Math.round(zoom * 100)}%</button>
+            <button title="Aumentar zoom" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.1).toFixed(2)))} style={zoomBtn}>+</button>
+          </div>
           <RoleChip role="professor" name={user.username} avatarUrl={avatar} /><ThemeToggle onDark />
           <Button variant="ghost" onClick={() => setPreview((v) => !v)} style={{ background: "rgba(255,255,255,.14)", color: "#fff", border: "1px solid rgba(255,255,255,.3)" }}>{preview ? "✎ Editar" : "👁 Pré-visualizar"}</Button>
           <Button onClick={save} style={{ opacity: saving ? 0.6 : 1 }}>{saving ? "Salvando…" : "Salvar slides"}</Button>
@@ -342,13 +455,13 @@ export default function EditorPage() {
       {status && <div style={{ background: (status.kind === "ok" ? t.ok : t.warn)[0], color: (status.kind === "ok" ? t.ok : t.warn)[1], padding: "7px 20px", fontSize: 13.5, flex: "0 0 auto" }}>{status.text}</div>}
 
       <div style={{ flex: 1, display: "grid", gridTemplateColumns: "210px 1fr", gap: 12, padding: 12, minHeight: 0 }}>
-        {/* slide rail */}
-        <div style={{ background: t.surface, border: `1px solid ${t.line}`, borderRadius: 12, padding: 8, overflowY: "auto", display: "grid", gap: 8, alignContent: "start" }}>
+        {/* slide rail — no horizontal overflow (minWidth:0 + overflowX:hidden, ellipsised thumbs) */}
+        <div style={{ minWidth: 0, background: t.surface, border: `1px solid ${t.line}`, borderRadius: 12, padding: 8, overflowY: "auto", overflowX: "hidden", display: "grid", gap: 8, alignContent: "start" }}>
           {slides.map((s, i) => (
-            <div key={s.id} style={{ position: "relative" }}>
+            <div key={s.id} style={{ position: "relative", minWidth: 0 }}>
               <button onClick={() => setSel(i)}
-                style={{ width: "100%", textAlign: "left", border: `2px solid ${i === sel ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 9, padding: 8, cursor: "pointer", color: t.text }}>
-                <div style={{ fontSize: 10.5, color: t.muted, marginBottom: 4 }}>{i + 1} · {STAGE_LABEL[s.stage_type] || s.stage_type}</div>
+                style={{ width: "100%", minWidth: 0, textAlign: "left", border: `2px solid ${i === sel ? t.blueBtn : t.line}`, background: t.surfaceAlt, borderRadius: 9, padding: 8, cursor: "pointer", color: t.text, overflow: "hidden" }}>
+                <div style={{ fontSize: 10.5, color: t.muted, marginBottom: 4, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i + 1} · {STAGE_LABEL[s.stage_type] || s.stage_type}</div>
                 <Thumb t={t} slide={s} />
               </button>
               <button onClick={(e) => { e.stopPropagation(); setConfirmDelSlide(i); }} title="Excluir slide"
@@ -359,23 +472,34 @@ export default function EditorPage() {
             style={{ height: 38, border: `1px dashed ${t.dash}`, borderRadius: 9, background: t.surfaceAlt, color: t.blueBtn, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>+ Slide</button>
         </div>
 
-        {/* main editing column — full width, in the design-system frame */}
-        <div style={{ overflowY: "auto", minHeight: 0 }}>
-          <div style={{ maxWidth: 920, margin: "0 auto", paddingBottom: 40 }}>
-            <SlideShell trail={block.title} kicker={STAGE_LABEL[cur.stage_type] || cur.stage_type} current={sel + 1} total={slides.length}>
-              {preview
-                ? (isQuiz
-                  ? <QuizEditor t={t} quiz={cur.quiz} patchQuestion={() => {}} onSnap={() => {}} />
-                  : <ContentBody stage={cur} />)
-                : (isQuiz
-                  ? <QuizEditor t={t} quiz={cur.quiz} patchQuestion={patchQuestion} onSnap={snap} />
-                  : <ContentEditor t={t} slide={cur} patch={patch} onSnap={snap}
-                      onUpload={onUpload} onGenImage={onGenImage} onDetachImage={onDetachImage} genBusy={genBusy} />)}
-            </SlideShell>
-            <div style={{ textAlign: "center", marginTop: 12, fontSize: 12.5, color: t.muted }}>
-              {preview ? "Pré-visualização — visão exata do aluno." : "Você edita direto na versão final · Ctrl+Z desfaz · clique em um campo e digite."}
+        {/* main editing column — full width, in the design-system frame, drag-and-drop image target */}
+        <div style={{ overflow: "auto", minHeight: 0, position: "relative" }}
+          onDragOver={(e) => { if (!isQuiz && !preview) { e.preventDefault(); setDropping(true); } }}
+          onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false); }}
+          onDrop={(e) => { if (!isQuiz && !preview) onDrop(e); }}>
+          <div style={{ width: `${100 / zoom}%`, zoom, transformOrigin: "top center" }}>
+            <div style={{ maxWidth: 920, margin: "0 auto", paddingBottom: 40 }}>
+              {!preview && !isQuiz && <FormatToolbar t={t} />}
+              <SlideShell trail={block.title} kicker={STAGE_LABEL[cur.stage_type] || cur.stage_type} current={sel + 1} total={slides.length}>
+                {preview
+                  ? (isQuiz
+                    ? <QuizEditor t={t} quiz={cur.quiz} patchQuestion={() => {}} onSnap={() => {}} />
+                    : <ContentBody stage={cur} />)
+                  : (isQuiz
+                    ? <QuizEditor t={t} quiz={cur.quiz} patchQuestion={patchQuestion} onSnap={snap} />
+                    : <ContentEditor t={t} slide={cur} patch={patch} onSnap={snap} moveSection={moveSection}
+                        onUpload={onUpload} onGenImage={onGenImage} onDetachImage={onDetachImage} genBusy={genBusy} />)}
+              </SlideShell>
+              <div style={{ textAlign: "center", marginTop: 12, fontSize: 12.5, color: t.muted }}>
+                {preview ? "Pré-visualização — visão exata do aluno." : "Você edita direto na versão final · negrito/itálico/cor na barra · ↑/↓ reordena seções · Ctrl+Z desfaz."}
+              </div>
             </div>
           </div>
+          {dropping && (
+            <div style={{ position: "absolute", inset: 8, border: `2px dashed ${t.blueBtn}`, borderRadius: 14, background: `${t.blueBtn}10`, display: "grid", placeItems: "center", pointerEvents: "none", color: t.blueBtn, fontWeight: 700, fontSize: 16 }}>
+              Solte a imagem para adicionar ao slide
+            </div>
+          )}
         </div>
       </div>
 

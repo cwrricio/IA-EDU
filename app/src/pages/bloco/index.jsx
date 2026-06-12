@@ -10,6 +10,48 @@ import { useTheme, FONT, Owl, Card, Button, Icon, ICONS, RoleChip, ThemeToggle, 
 const CW = 1280, CH = 720; // matches the editor canvas design space
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
+// ---------- inline rich text (bold / italic / color) ----------
+// Professor-authored text fields may carry light inline HTML (<b>, <i>, <u>, <span style=color>).
+// sanitizeRich keeps ONLY those tags/attrs so what we render is safe and identical to the editor.
+// SECTION_KEYS / DEFAULT_ORDER drive the reorderable design-system sections (stored in layout.order;
+// no `elements`, so the freeform renderer stays off).
+const _ALLOWED_TAGS = { B: 1, STRONG: 1, I: 1, EM: 1, U: 1, BR: 1, SPAN: 1 };
+const _BLOCK_TAGS = { DIV: 1, P: 1 }; // contentEditable wraps lines in these — keep the line break
+function _cleanInto(node, out) {
+  node.childNodes.forEach((child) => {
+    if (child.nodeType === 3) out.appendChild(document.createTextNode(child.nodeValue));
+    else if (child.nodeType === 1) {
+      if (_ALLOWED_TAGS[child.tagName]) {
+        const el = document.createElement(child.tagName);
+        if (child.tagName === "SPAN" && child.style && child.style.color) el.style.color = child.style.color;
+        _cleanInto(child, el);
+        out.appendChild(el);
+      } else {
+        // disallowed tag → unwrap, keeping its text; block-level tags become a line break
+        if (_BLOCK_TAGS[child.tagName] && out.childNodes.length) out.appendChild(document.createElement("br"));
+        _cleanInto(child, out);
+      }
+    }
+  });
+}
+export function sanitizeRich(html) {
+  if (html == null) return "";
+  const s = String(html);
+  if (s.indexOf("<") === -1) return s; // plain text fast-path
+  const tpl = document.createElement("template");
+  tpl.innerHTML = s;
+  const out = document.createElement("div");
+  _cleanInto(tpl.content, out);
+  return out.innerHTML;
+}
+// Render a rich (possibly-HTML) string into `tag`, matching the editor 1:1.
+export function Rich({ html, tag = "span", style, className }) {
+  const Tag = tag;
+  return <Tag style={style} className={className} dangerouslySetInnerHTML={{ __html: sanitizeRich(html) }} />;
+}
+const bulletText = (b) => (typeof b === "string" ? b : (b && b.text) || "");
+export const SECTION_KEYS = ["title", "body", "bullets", "images", "callouts"];
+
 // ---------- slide design system ----------
 // The consistent, NON-editable chrome around every slide: owl + trail name + kicker x/x.
 export function SlideShell({ trail, kicker, current, total, children }) {
@@ -61,62 +103,126 @@ function LayoutSlide({ layout }) {
   );
 }
 
+// The reorderable order of design-system sections (default = current look).
+export function sectionOrder(stage) {
+  const ord = stage && stage.layout && Array.isArray(stage.layout.order) ? stage.layout.order : null;
+  if (!ord || !ord.length) return SECTION_KEYS;
+  // keep only known keys, then append any missing ones so nothing silently vanishes
+  const kept = ord.filter((k) => SECTION_KEYS.includes(k));
+  return [...kept, ...SECTION_KEYS.filter((k) => !kept.includes(k))];
+}
+
 export function ContentBody({ stage }) {
   const { t } = useTheme();
   const hasLayout = stage.layout && Array.isArray(stage.layout.elements) && stage.layout.elements.length;
+  if (hasLayout) return <div><LayoutSlide layout={stage.layout} /><Callouts callouts={stage.callouts} /></div>;
+
+  const bullets = Array.isArray(stage.bullets) ? stage.bullets : [];
+  const images = Array.isArray(stage.images) ? stage.images : [];
+  const sections = {
+    title: stage.title
+      ? <Rich key="title" tag="h1" html={stage.title} style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.4px", margin: "0 0 16px", color: t.text }} />
+      : null,
+    body: stage.body
+      ? <Rich key="body" tag="p" html={stage.body} style={{ fontSize: 17.5, lineHeight: 1.7, margin: "0 0 16px", color: t.text, whiteSpace: "pre-wrap" }} />
+      : null,
+    bullets: bullets.length > 0
+      ? (
+        <div key="bullets" style={{ background: t.blueSoft, border: `1px solid ${t.blueBtn}22`, borderRadius: 14, padding: "16px 20px", margin: "4px 0 16px" }}>
+          <ul style={{ fontSize: 16, lineHeight: 1.9, paddingLeft: 22, margin: 0, color: t.text }}>
+            {bullets.map((bb, i) => <Rich key={i} tag="li" html={bulletText(bb)} />)}
+          </ul>
+        </div>
+      ) : null,
+    images: images.length > 0
+      ? (
+        <div key="images" style={{ display: "flex", gap: 12, flexWrap: "wrap", margin: "4px 0 16px" }}>
+          {images.map((im) => (
+            <img key={im.id} src={im.url} alt={im.alt_text || ""} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 14, border: `1px solid ${t.line}` }} />
+          ))}
+        </div>
+      ) : null,
+    callouts: <Callouts key="callouts" callouts={stage.callouts} />,
+  };
+  return <div>{sectionOrder(stage).map((k) => sections[k]).filter(Boolean)}</div>;
+}
+
+const calloutMeta = (c) => {
+  const aprof = c.kind === "aprofunde";
+  const lembre = c.kind === "lembre";
+  return {
+    icon: aprof ? "🔎" : lembre ? "📌" : "📖",
+    title: c.titulo || (aprof ? "Aprofunde seu conhecimento" : lembre ? "Lembre-se disso" : "Revise conceitos importantes"),
+  };
+};
+
+// The "dois bloquinhos" (#15): Revise / Aprofunde callouts. The deep content lives in
+// `detalhe`; the slide stays light and the learner OPENS a callout to read the expanded
+// explanation in a right-hand side panel (#4/#5) — text off the lamina, on demand.
+function Callouts({ callouts }) {
+  const { t } = useTheme();
+  const [open, setOpen] = useState(null);
+  if (!Array.isArray(callouts) || callouts.length === 0) return null;
   return (
-    <div>
-      {hasLayout ? <LayoutSlide layout={stage.layout} /> : (
-        <>
-          {stage.title && <h1 style={{ fontSize: 28, fontWeight: 800, letterSpacing: "-.4px", margin: "0 0 16px", color: t.text }}>{stage.title}</h1>}
-          {stage.body && <p style={{ fontSize: 17.5, lineHeight: 1.7, margin: "0 0 16px", color: t.text, whiteSpace: "pre-wrap" }}>{stage.body}</p>}
-          {Array.isArray(stage.bullets) && stage.bullets.length > 0 && (
-            <div style={{ background: t.blueSoft, border: `1px solid ${t.blueBtn}22`, borderRadius: 14, padding: "16px 20px", margin: "4px 0 16px" }}>
-              <ul style={{ fontSize: 16, lineHeight: 1.9, paddingLeft: 22, margin: 0, color: t.text }}>
-                {stage.bullets.map((bb, i) => <li key={i}>{typeof bb === "string" ? bb : bb.text || JSON.stringify(bb)}</li>)}
-              </ul>
-            </div>
-          )}
-          {Array.isArray(stage.images) && stage.images.length > 0 && (
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 18 }}>
-              {stage.images.map((im) => (
-                <img key={im.id} src={im.url} alt={im.alt_text || ""} style={{ maxWidth: "100%", maxHeight: 320, borderRadius: 14, border: `1px solid ${t.line}` }} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-      <Callouts callouts={stage.callouts} />
-    </div>
+    <>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 14, marginTop: 20 }}>
+        {callouts.map((c, i) => {
+          const { icon, title } = calloutMeta(c);
+          const hint = (c.detalhe ? "Toque para abrir" : Array.isArray(c.itens) && c.itens.length ? `${c.itens.length} tópicos` : "");
+          return (
+            <button key={i} onClick={() => setOpen(i)}
+              style={{ textAlign: "left", cursor: "pointer", border: `1px solid ${t.line}`, borderRadius: 14, padding: "14px 16px", background: t.surface, color: t.text, transition: "box-shadow .12s, border-color .12s" }}
+              onMouseEnter={(e) => { e.currentTarget.style.borderColor = t.blueBtn; }}
+              onMouseLeave={(e) => { e.currentTarget.style.borderColor = t.line; }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ fontSize: 16 }}>{icon}</span>
+                <span style={{ fontWeight: 700, color: t.blueBtn, fontSize: 14.5 }}>{title}</span>
+                <span style={{ marginLeft: "auto", fontSize: 16, color: t.blueBtn }}>›</span>
+              </div>
+              {hint && <div style={{ fontSize: 12, color: t.muted, marginTop: 6 }}>{hint}</div>}
+            </button>
+          );
+        })}
+      </div>
+      <CalloutDrawer callout={open != null ? callouts[open] : null} onClose={() => setOpen(null)} />
+    </>
   );
 }
 
-// The "dois bloquinhos" from the slide design-system (#15): Revise / Aprofunde callouts.
-function Callouts({ callouts }) {
+// Right-hand slide-over showing a callout's expanded content (#5). Full-width on phones.
+function CalloutDrawer({ callout, onClose }) {
   const { t } = useTheme();
-  if (!Array.isArray(callouts) || callouts.length === 0) return null;
+  useEffect(() => {
+    if (!callout) return;
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [callout, onClose]);
+  if (!callout) return null;
+  const { icon, title } = calloutMeta(callout);
+  const itens = Array.isArray(callout.itens) ? callout.itens.filter((x) => bulletText(x).trim()) : [];
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 14, marginTop: 20 }}>
-      {callouts.map((c, i) => {
-        const aprof = c.kind === "aprofunde";
-        const lembre = c.kind === "lembre";
-        const icon = aprof ? "🔎" : lembre ? "📌" : "📖";
-        const title = c.titulo || (aprof ? "Aprofunde seu conhecimento" : lembre ? "Lembre-se disso" : "Revise conceitos importantes");
-        return (
-          <div key={i} style={{ border: `1px solid ${t.line}`, borderRadius: 14, padding: "14px 16px", background: t.surface }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-              <span style={{ fontSize: 16 }}>{icon}</span>
-              <span style={{ fontWeight: 700, color: t.blueBtn, fontSize: 14.5 }}>{title}</span>
-              {Array.isArray(c.itens) && c.itens.length > 0 && (
-                <span style={{ marginLeft: "auto", fontSize: 11, fontWeight: 600, color: t.muted, border: `1px solid ${t.line}`, borderRadius: 999, padding: "2px 9px" }}>{c.itens.length} tópicos</span>
-              )}
-            </div>
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 14, lineHeight: 1.7, color: t.text }}>
-              {(c.itens || []).map((it, j) => <li key={j}>{typeof it === "string" ? it : it.text || JSON.stringify(it)}</li>)}
+    <div onClick={onClose}
+      style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(15,23,42,.45)", display: "flex", justifyContent: "flex-end" }}>
+      <div onClick={(e) => e.stopPropagation()}
+        style={{ width: "min(460px, 100%)", height: "100%", background: t.surface, borderLeft: `1px solid ${t.line}`, boxShadow: "-12px 0 40px rgba(0,0,0,.2)", display: "flex", flexDirection: "column", animation: "drawerIn .18s ease" }}>
+        <style>{`@keyframes drawerIn{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}`}</style>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "16px 20px", borderBottom: `1px solid ${t.line}` }}>
+          <span style={{ fontSize: 20 }}>{icon}</span>
+          <span style={{ fontWeight: 700, fontSize: 16, color: t.text, flex: 1 }}>{title}</span>
+          <button onClick={onClose} title="Fechar" style={{ border: 0, background: "transparent", color: t.muted, cursor: "pointer", fontSize: 22, lineHeight: 1, padding: 4 }}>×</button>
+        </div>
+        <div style={{ padding: "20px 22px", overflowY: "auto" }}>
+          {callout.detalhe
+            ? <Rich tag="div" html={callout.detalhe} style={{ fontSize: 15.5, lineHeight: 1.75, color: t.text, whiteSpace: "pre-wrap" }} />
+            : <p style={{ fontSize: 15, color: t.muted }}>Conteúdo de apoio.</p>}
+          {itens.length > 0 && (
+            <ul style={{ margin: "18px 0 0", paddingLeft: 20, fontSize: 14.5, lineHeight: 1.8, color: t.text }}>
+              {itens.map((it, j) => <Rich key={j} tag="li" html={bulletText(it)} />)}
             </ul>
-          </div>
-        );
-      })}
+          )}
+        </div>
+      </div>
     </div>
   );
 }

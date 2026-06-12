@@ -105,6 +105,17 @@ class AuthoringAgent:
         "perguntas socráticas", "estudo de caso",
     ]
 
+    # Layout dispositions tried on regeneration (#7): each approach also changes how the
+    # slide's sections are arranged, so the learner sees a genuinely different presentation
+    # (not just new words). Names match runtime_service.SECTION_VARIANTS, which applies them.
+    APPROACH_LAYOUT = {
+        "exemplos do mundo real": "visual",   # imagem em destaque, exemplo guia
+        "passo a passo guiado": "topicos",    # pontos-chave primeiro (a sequência)
+        "analogias do cotidiano": "enxuto",   # texto curto + aprofundamento lateral
+        "perguntas socráticas": "revisao",    # callouts/perguntas no topo
+        "estudo de caso": "padrao",
+    }
+
     def __init__(self, api_key: str, model: str = None):
         if not api_key:
             raise HTTPException(status_code=400, detail="Nenhuma chave de IA configurada. Configure sua chave OpenAI no Perfil.")
@@ -220,9 +231,9 @@ class AuthoringAgent:
           "diagnostico": {{"titulo": "Quiz diagnóstico", "perguntas": [
               {{"pergunta": "...", "alternativas": ["a","b","c","d"], "resposta": 0}}
           ]}},
-          "conteudo": [{{"titulo": "...", "paragrafo": "explicação rica, 2-4 parágrafos", "topicos": ["ponto-chave 1", "ponto-chave 2", "ponto-chave 3"], "callouts": [
-              {{"kind": "revise", "titulo": "Revise conceitos importantes", "itens": ["pergunta curta de revisão", "outra"]}},
-              {{"kind": "aprofunde", "titulo": "Aprofunde seu conhecimento", "itens": ["pergunta que estende o tema", "outra"]}}
+          "conteudo": [{{"titulo": "...", "paragrafo": "explicação ENXUTA: 1 parágrafo curto e direto", "topicos": ["ponto-chave 1", "ponto-chave 2"], "callouts": [
+              {{"kind": "revise", "titulo": "Revise conceitos importantes", "detalhe": "1-2 parágrafos retomando o conceito-base com clareza", "itens": ["pergunta curta de revisão", "outra"]}},
+              {{"kind": "aprofunde", "titulo": "Aprofunde seu conhecimento", "detalhe": "2-3 parágrafos que estendem o tema com exemplo concreto, analogia ou passo a passo — o conteúdo denso vive AQUI", "itens": ["ideia que estende o tema", "outra"]}}
           ]}}],
           "block_recap": {{"titulo": "Resumo pré-prova", "conteudo": "..."}},
           "avaliativo": {{"titulo": "Quiz avaliativo", "perguntas": [
@@ -231,16 +242,18 @@ class AuthoringAgent:
           "block_summary": {{"titulo": "Resumo do bloco", "conteudo": "resumo pós-prova"}}
         }}
 
-        REGRAS DE ESTRUTURA:
+        REGRAS DE ESTRUTURA (lâmina LEVE, profundidade nos callouts):
         - "diagnostico.perguntas": 5 a 8 questões (cobre pré-requisitos + conceitos-alvo).
-        - "conteudo": 4 a 6 páginas auto-contidas, em progressão (do concreto ao abstrato).
-        - PROFUNDIDADE E QUALIDADE: cada página é RICA. Em "paragrafo" escreva 2 a 4 parágrafos
-          substanciais (≈150–300 palavras) que ENSINEM de fato: defina o conceito, explique o
-          porquê/como funciona, dê EXEMPLO concreto do mundo real e, quando ajudar, analogia ou
-          passo a passo. PROIBIDO frases soltas, genéricas ou de uma linha.
-        - "topicos": 3 a 5 bullets com os pontos-chave da página.
-        - CADA página de "conteudo" inclui 2 "callouts": um "revise" e um "aprofunde", cada um
-          com 2 itens curtos (uma linha cada).
+        - "conteudo": 3 a 5 páginas auto-contidas, em progressão (do concreto ao abstrato).
+        - CADA lâmina é ENXUTA e escaneável. Em "paragrafo" escreva APENAS 1 parágrafo CURTO
+          (≈40–90 palavras) que entrega a ideia central de forma direta. NÃO encha a lâmina de
+          texto — o aluno deve absorver rápido. PROIBIDO paredes de texto na lâmina principal.
+        - "topicos": 2 a 4 bullets curtos com os pontos-chave da página.
+        - A PROFUNDIDADE vai para os "callouts" (que o aluno abre sob demanda numa barra lateral):
+          CADA página inclui 2 callouts — um "revise" e um "aprofunde". Cada callout tem:
+          • "detalhe": o texto EXPANDIDO (parágrafos) — é AQUI que mora o conteúdo denso, exemplos,
+            analogias e o passo a passo. "aprofunde" é o mais longo (2-3 parágrafos).
+          • "itens": 2 itens curtos (uma linha cada) — gatilhos/perguntas.
         - "avaliativo.perguntas": EXATAMENTE 10 questões de aplicação (não memorização literal).
         - "resposta" é o índice (0-based) da alternativa correta.
         - NÃO use blocos de código markdown. Apenas o objeto JSON completo.
@@ -293,6 +306,10 @@ class AuthoringAgent:
                 f"tentadas e que falharam: {tried}. Mantenha o objetivo, mude enquadramento e exemplos."
             )
             block = await self.generate_block(topic_title, objectives, context)
+        # Stamp the layout disposition for this approach (#7) so the new version also looks
+        # different — the runtime applies it as the section order of each content lamina.
+        if isinstance(block, dict):
+            block["layout_variant"] = self.APPROACH_LAYOUT.get(approach, "padrao")
         return {"approach": approach, "block": block}
 
     async def _regenerate_sanfona(self, topic_title, objectives, approach, tried, prior) -> dict:
@@ -312,15 +329,17 @@ class AuthoringAgent:
         REGRAS SANFONA (obrigatórias):
         - NUNCA remova lâminas existentes — mantenha TODAS as páginas de "conteudo" atuais.
         - ADICIONE novas páginas de "conteudo" usando a abordagem '{approach}', explicando os
-          mesmos objetivos de outra forma (novos exemplos/enquadramentos).
+          mesmos objetivos de outra forma (novos exemplos/enquadramentos / nova disposição).
         - NÃO repita estas abordagens já tentadas e que falharam: {tried}.
         - O resultado DEVE ter MAIS páginas de "conteudo" que o original (as antigas + as novas).
         - NÃO altere a "problematizacao" (ela é fixa).
-        - PROFUNDIDADE: cada página (inclusive as novas) deve ser RICA — "paragrafo" com 2 a 4
-          parágrafos substanciais (≈150–300 palavras), com definição, porquê, exemplo concreto e
-          analogia/passo a passo. PROIBIDO frases rasas. Inclua "topicos" (3–5 pontos-chave).
-        - CADA página de "conteudo" tem 2 "callouts" (um "revise" e um "aprofunde"), com 2 itens
-          cada — mantenha os das páginas existentes e crie para as novas.
+        - LÂMINA LEVE: cada página (inclusive as novas) tem "paragrafo" ENXUTO — 1 parágrafo
+          CURTO (≈40–90 palavras), direto e escaneável. A profundidade NÃO vai na lâmina.
+        - A PROFUNDIDADE vai nos "callouts": cada página tem 2 callouts (um "revise" e um
+          "aprofunde"); cada callout traz "detalhe" (o texto expandido, parágrafos com exemplo/
+          analogia/passo a passo — "aprofunde" é o mais longo) e "itens" (2 gatilhos curtos).
+          Mantenha os callouts das páginas existentes e crie para as novas.
+        - "topicos": 2 a 4 pontos-chave curtos.
         - Gere um "avaliativo" NOVO com EXATAMENTE 10 questões (conjunto diferente) medindo os
           mesmos objetivos em nível de aplicação.
         - Atualize "block_recap" e "block_summary" para refletir o conteúdo expandido.
@@ -332,9 +351,9 @@ class AuthoringAgent:
         {{
           "problematizacao": {{"titulo":"...","conteudo":"..."}},
           "objetivos": {{"titulo":"Objetivos","objetivos":["..."]}},
-          "conteudo": [{{"titulo":"...","paragrafo":"explicação rica, 2-4 parágrafos","topicos":["ponto 1","ponto 2"],"callouts":[
-              {{"kind":"revise","titulo":"Revise conceitos importantes","itens":["...","..."]}},
-              {{"kind":"aprofunde","titulo":"Aprofunde seu conhecimento","itens":["...","..."]}}]}}],
+          "conteudo": [{{"titulo":"...","paragrafo":"1 parágrafo curto e direto","topicos":["ponto 1","ponto 2"],"callouts":[
+              {{"kind":"revise","titulo":"Revise conceitos importantes","detalhe":"1-2 parágrafos","itens":["...","..."]}},
+              {{"kind":"aprofunde","titulo":"Aprofunde seu conhecimento","detalhe":"2-3 parágrafos com exemplo/analogia","itens":["...","..."]}}]}}],
           "block_recap": {{"titulo":"...","conteudo":"..."}},
           "avaliativo": {{"titulo":"Quiz avaliativo","perguntas":[
               {{"pergunta":"...","alternativas":["a","b","c","d"],"resposta":0}}]}},

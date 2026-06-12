@@ -47,10 +47,24 @@ def _snapshot_quiz_view(kind, perguntas):
     return {"kind": kind, "questions": questions}
 
 
+# Section dispositions tried on regeneration (#7). Keys are stamped by the Authoring
+# Agent (APPROACH_LAYOUT); applied here as each content lamina's `layout.order` so the
+# regenerated version is arranged differently — not just re-worded. The frontend's
+# sectionOrder() reads layout.order; unknown sections are appended, so nothing is lost.
+SECTION_VARIANTS = {
+    "padrao":  ["title", "body", "bullets", "images", "callouts"],
+    "topicos": ["title", "bullets", "body", "images", "callouts"],
+    "visual":  ["title", "images", "body", "bullets", "callouts"],
+    "revisao": ["title", "callouts", "body", "bullets", "images"],
+    "enxuto":  ["title", "body", "callouts", "bullets", "images"],
+}
+
+
 def _snapshot_to_stages(snap):
     """Transform a regenerated block snapshot into the same `stages` shape the Base
     Version view returns. Answer keys are stripped (scoring stays server-side)."""
     stages = []
+    variant_order = SECTION_VARIANTS.get(snap.get("layout_variant"))
 
     def add(stage_type, title, body=None, bullets=None, images=None, quiz=None):
         stages.append({"sort_order": len(stages), "stage_type": stage_type, "title": title,
@@ -66,6 +80,8 @@ def _snapshot_to_stages(snap):
         add("conteudo", pg.get("titulo"), body=pg.get("paragrafo") or pg.get("conteudo"), bullets=pg.get("topicos"))
         if pg.get("callouts"):
             stages[-1]["callouts"] = pg.get("callouts")
+        if variant_order:  # disposition for this regeneration approach (#7)
+            stages[-1]["layout"] = {"order": variant_order}
     recap = snap.get("block_recap") or {}
     add("block_recap", recap.get("titulo"), body=recap.get("conteudo"))
     aval = snap.get("avaliativo") or {}
