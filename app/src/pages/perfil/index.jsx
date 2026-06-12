@@ -126,8 +126,33 @@ export default function PerfilPage() {
         <Card style={{ padding: "6px 24px 18px", marginTop: 18 }}>
           <div style={{ fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em", color: t.muted, padding: "16px 0 0" }}>Chave de IA · só o professor</div>
           <Row label="Provider"><select style={inp} value={meta.provider} onChange={(e) => setMeta({ ...meta, provider: e.target.value })}><option value="openai">OpenAI</option></select></Row>
-          <Row label="Modelo" hint="usado em toda a geração da turma">
-            <select style={inp} value={meta.model} onChange={(e) => setMeta({ ...meta, model: e.target.value })}><option>gpt-4o</option><option>gpt-4o-mini</option><option>o3-mini</option></select>
+          <Row label="Modelo" hint="usado em toda a geração da trilha">
+            <select style={inp} value={meta.model} onChange={(e) => setMeta({ ...meta, model: e.target.value })}>
+              <optgroup label="── GPT-5 ──">
+                <option value="gpt-5">gpt-5</option>
+                <option value="gpt-5-mini">gpt-5-mini</option>
+              </optgroup>
+              <optgroup label="── GPT-4.1 ──">
+                <option value="gpt-4.1">gpt-4.1</option>
+                <option value="gpt-4.1-mini">gpt-4.1-mini</option>
+                <option value="gpt-4.1-nano">gpt-4.1-nano</option>
+              </optgroup>
+              <optgroup label="── GPT-4.5 ──">
+                <option value="gpt-4.5">gpt-4.5</option>
+                <option value="gpt-4.5-mini">gpt-4.5-mini</option>
+              </optgroup>
+              <optgroup label="── GPT-4o ──">
+                <option value="gpt-4o">gpt-4o</option>
+                <option value="gpt-4o-mini">gpt-4o-mini</option>
+              </optgroup>
+              <optgroup label="── Raciocínio ──">
+                <option value="o1">o1</option>
+                <option value="o1-mini">o1-mini</option>
+                <option value="o3">o3</option>
+                <option value="o3-mini">o3-mini</option>
+                <option value="o4-mini">o4-mini</option>
+              </optgroup>
+            </select>
           </Row>
           <Row label="API key" hint={meta.configured ? "cifrada · nunca exibida" : "nenhuma chave configurada"}>
             <div style={{ display: "flex", gap: 8 }}>

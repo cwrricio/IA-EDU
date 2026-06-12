@@ -66,20 +66,35 @@ _INSTRUCTIONS = (
 
 
 def _extract_json(text):
-    """Tolerant JSON parse for free-form Block output (strips code fences)."""
+    """Tolerant JSON parse for free-form Block output (strips code fences + truncation)."""
     if isinstance(text, (dict, list)):
         return text
     if not text or not str(text).strip():
         return {}
     s = str(text).strip()
+    # strip markdown code fences
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s.strip())
     try:
         return json.loads(s)
     except json.JSONDecodeError:
-        s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s.strip())
-        try:
-            return json.loads(s)
-        except json.JSONDecodeError:
-            return {}
+        # try to recover a truncated JSON object: find the outermost { } and parse
+        start = s.find("{")
+        if start != -1:
+            depth, end = 0, -1
+            for i, ch in enumerate(s[start:], start):
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        end = i + 1
+                        break
+            if end != -1:
+                try:
+                    return json.loads(s[start:end])
+                except json.JSONDecodeError:
+                    pass
+        return {}
 
 
 class AuthoringAgent:
@@ -192,15 +207,15 @@ class AuthoringAgent:
 
     async def generate_block(self, topic_title: str, objectives, context: str = "") -> dict:
         """Generate ONE Block (full stage sequence) for a topic (ADR-0010). Free-form
-        JSON (large, variable) parsed tolerantly — the persist layer reads the dict."""
+        JSON (large, variable) parsed tolerantly. Retries up to 3× on parse failure."""
         prompt = f"""
         Gere um BLOCO de microaprendizagem sobre o tópico: "{topic_title}".
         Objetivos de aprendizagem: {objectives}
         Contexto adicional: {context}
 
-        Responda APENAS com JSON puro nesta estrutura:
+        Responda APENAS com JSON puro (sem markdown, sem ```json) nesta estrutura:
         {{
-          "problematizacao": {{"titulo": "...", "conteudo": "uma situação-problema que engaja"}},
+          "problematizacao": {{"titulo": "...", "conteudo": "situação-problema concreta"}},
           "objetivos": {{"titulo": "Objetivos", "objetivos": ["...", "..."]}},
           "diagnostico": {{"titulo": "Quiz diagnóstico", "perguntas": [
               {{"pergunta": "...", "alternativas": ["a","b","c","d"], "resposta": 0}}
@@ -217,34 +232,38 @@ class AuthoringAgent:
         }}
 
         REGRAS DE ESTRUTURA:
-        - "diagnostico.perguntas": ENTRE 20 e 30 questões (nunca menos que 20).
+        - "diagnostico.perguntas": 5 a 8 questões (cobre pré-requisitos + conceitos-alvo).
         - "conteudo": 4 a 6 páginas auto-contidas, em progressão (do concreto ao abstrato).
-        - PROFUNDIDADE E QUALIDADE (muito importante): cada página é RICA, não rasa. Em "paragrafo"
-          escreva de 2 a 4 parágrafos substanciais (≈150–300 palavras no total) que ENSINEM de fato:
-          defina o conceito, explique o porquê/como funciona, dê um EXEMPLO concreto do mundo real e,
-          quando ajudar, uma analogia ou um passo a passo. PROIBIDO frases soltas, genéricas ou de
-          uma linha. Inclua também "topicos": 3 a 5 bullets com os pontos-chave daquela página.
-        - CADA página de "conteudo" inclui 2 "callouts": um "revise" (relembrar pré-requisitos
-          com 2 perguntas curtas) e um "aprofunde" (estender o tema com 2 perguntas instigantes).
-          Itens curtos (uma linha cada).
-        - "avaliativo.perguntas": EXATAMENTE 10 questões.
+        - PROFUNDIDADE E QUALIDADE: cada página é RICA. Em "paragrafo" escreva 2 a 4 parágrafos
+          substanciais (≈150–300 palavras) que ENSINEM de fato: defina o conceito, explique o
+          porquê/como funciona, dê EXEMPLO concreto do mundo real e, quando ajudar, analogia ou
+          passo a passo. PROIBIDO frases soltas, genéricas ou de uma linha.
+        - "topicos": 3 a 5 bullets com os pontos-chave da página.
+        - CADA página de "conteudo" inclui 2 "callouts": um "revise" e um "aprofunde", cada um
+          com 2 itens curtos (uma linha cada).
+        - "avaliativo.perguntas": EXATAMENTE 10 questões de aplicação (não memorização literal).
         - "resposta" é o índice (0-based) da alternativa correta.
-        - NÃO use blocos de código markdown. Apenas o objeto JSON.
+        - NÃO use blocos de código markdown. Apenas o objeto JSON completo.
 
         REGRAS DE ARCO NARRATIVO:
-        - "problematizacao": uma situação-problema concreta e específica do mundo real que
-          torne o tópico necessário (o "gancho"). Nada genérico.
-        - "block_summary": RETOME explicitamente a situação da problematização e mostre como
-          o conteúdo a resolve — feche o arco que você abriu.
+        - "problematizacao": situação-problema concreta e específica que torne o tópico necessário.
+        - "block_summary": RETOME explicitamente a situação da problematização e mostre como o
+          conteúdo a resolve — feche o arco que você abriu.
 
-        REGRAS DE QUALIDADE DAS QUESTÕES (diagnóstico e avaliativo):
+        REGRAS DE QUALIDADE DAS QUESTÕES:
         - exatamente UMA correta; 4 alternativas; distratores plausíveis (erros comuns reais).
         - PROIBIDO "todas as anteriores" / "nenhuma das anteriores".
-        - VARIE a posição da resposta correta entre as questões (não use sempre 0).
-        - diagnóstico: cobre pré-requisitos + alvo, dificuldade crescente.
-        - avaliativo: mede os OBJETIVOS em nível de aplicação (não memorização literal).
+        - VARIE a posição da resposta correta entre as questões.
         """
-        return _extract_json(await self._run_text(prompt))
+        for attempt in range(3):
+            result = _extract_json(await self._run_text(prompt))
+            if isinstance(result, dict) and result.get("conteudo"):
+                return result
+            if attempt < 2:
+                logging.getLogger("authoring_agent").warning(
+                    "generate_block attempt %d returned invalid JSON for '%s', retrying",
+                    attempt + 1, topic_title)
+        return result  # return last attempt (even if invalid) so caller can give specific error
 
     def _pick_approach(self, tried, preferred):
         """Pick a not-yet-failed Approach — affinity-first (#13), else next unused, else cycle."""

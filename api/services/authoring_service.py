@@ -378,9 +378,11 @@ async def generate_path_blocks(path_id: int, llm, context: str = "", limit: int 
         block_json = await llm.generate_block(topic["title"], obj_text, context)
         if not isinstance(block_json, dict) or not block_json.get("conteudo"):
             from fastapi import HTTPException
+            keys = list(block_json.keys()) if isinstance(block_json, dict) else []
             raise HTTPException(status_code=502, detail=(
-                f"A IA não retornou um bloco válido para o tópico '{topic['title']}'. "
-                "Tente novamente (modelos menores às vezes truncam a resposta)."))
+                f"A IA não retornou um bloco válido para '{topic['title']}' após 3 tentativas. "
+                f"Verifique se o modelo configurado no Perfil suporta respostas longas (recomendado: gpt-4o). "
+                f"Campos recebidos: {keys or 'nenhum'}."))
         generated.append((topic, block_json))
 
     results = []
