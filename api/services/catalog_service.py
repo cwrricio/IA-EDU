@@ -1,6 +1,6 @@
 """Catalog reads (#19) over the Postgres new model: an Educator's own Learning Paths
 (with block/class counts) and a Learner's enrolled Paths."""
-from services.db import fetch_all
+from services.db import fetch_all, fetch_one, execute
 
 
 def educator_paths(educator_id: int, is_admin: bool = False):
@@ -19,16 +19,28 @@ def educator_paths(educator_id: int, is_admin: bool = False):
     )
 
 
-def learner_paths(learner_id: int):
-    """Paths the Learner is enrolled in (via class enrollment), with block counts."""
+def learner_paths(learner_id: int, archived: bool = False):
+    """Paths the Learner is enrolled in (via class enrollment), with block counts.
+    `archived` selects the learner's archived trails (#6) instead of the active ones."""
     return fetch_all(
         """SELECT e.id AS enrollment_id, lp.id AS path_id, lp.title, c.title AS course_title,
+                  e.archived,
                   (SELECT count(*) FROM blocks b WHERE b.learning_path_id = lp.id) AS block_count
            FROM enrollments e
            JOIN classes cl ON cl.id = e.class_id
            JOIN learning_paths lp ON lp.id = cl.learning_path_id
            JOIN courses c ON c.id = lp.course_id
-           WHERE e.learner_id = :u AND lp.status <> 'archived'
+           WHERE e.learner_id = :u AND lp.status <> 'archived' AND e.archived = :arch
            ORDER BY e.id""",
-        u=learner_id,
+        u=learner_id, arch=archived,
     )
+
+
+def set_enrollment_archived(enrollment_id: int, learner_id: int, archived: bool) -> bool:
+    """Archive/unarchive a learner's own enrollment (#6). Per-learner; returns False if
+    the enrollment doesn't belong to the caller (so the caller can 404)."""
+    owner = fetch_one("SELECT learner_id FROM enrollments WHERE id = :e", e=enrollment_id)
+    if not owner or owner["learner_id"] != learner_id:
+        return False
+    execute("UPDATE enrollments SET archived = :a WHERE id = :e", a=archived, e=enrollment_id)
+    return True

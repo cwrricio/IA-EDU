@@ -214,6 +214,7 @@ CREATE TABLE enrollments (
     class_id    BIGINT      NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
     learner_id  BIGINT      NOT NULL REFERENCES users(id),
     enrolled_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    archived    BOOLEAN     NOT NULL DEFAULT false,  -- learner hid this trail from their list (#6)
     UNIQUE (class_id, learner_id)
 );
 

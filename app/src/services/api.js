@@ -412,7 +412,10 @@ const api = {
   getPerformance: async () => (await axios.get(`${API_URL}/me/performance`)).data,
 
   getMyPaths: async () => (await axios.get(`${API_URL}/my/paths`)).data.paths,
-  getMyEnrollments: async () => (await axios.get(`${API_URL}/my/enrollments`)).data.enrollments,
+  getMyEnrollments: async (archived = false) =>
+    (await axios.get(`${API_URL}/my/enrollments`, { params: { archived } })).data.enrollments,
+  archiveEnrollment: async (enrollmentId, archived = true) =>
+    (await axios.put(`${API_URL}/enrollments/${enrollmentId}/archive`, { archived })).data,
   getClassStats: async () => (await axios.get(`${API_URL}/my/class-stats`)).data.stats,
   getPathShare: async (pathId) => (await axios.get(`${API_URL}/paths/${pathId}/share`)).data,
   joinByCode: async (code) => (await axios.post(`${API_URL}/join`, { code })).data,

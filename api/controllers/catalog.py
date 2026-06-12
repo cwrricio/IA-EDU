@@ -14,8 +14,19 @@ async def my_paths(user: dict = Depends(require_role("educator"))):
 
 
 @router.get("/my/enrollments")
-async def my_enrollments(user: dict = Depends(require_role("learner"))):
-    return {"enrollments": catalog_service.learner_paths(user["id"])}
+async def my_enrollments(archived: bool = False, user: dict = Depends(require_role("learner"))):
+    return {"enrollments": catalog_service.learner_paths(user["id"], archived=archived)}
+
+
+@router.put("/enrollments/{enrollment_id}/archive")
+async def archive_enrollment(enrollment_id: int, data: dict = Body(...),
+                             user: dict = Depends(require_role("learner"))):
+    """Learner archives/unarchives one of their own trails (#6)."""
+    from fastapi import HTTPException
+    ok = catalog_service.set_enrollment_archived(enrollment_id, user["id"], bool(data.get("archived", True)))
+    if not ok:
+        raise HTTPException(status_code=404, detail="Matrícula não encontrada")
+    return {"ok": True, "archived": bool(data.get("archived", True))}
 
 
 @router.get("/my/class-stats")

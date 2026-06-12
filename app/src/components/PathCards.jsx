@@ -3,12 +3,12 @@ import { useTheme, Card, Icon, ICONS } from "../ui";
 
 const CARD_COLORS = ["#2f96df", "#ff9300", "#5fa6db", "#7c6cff", "#1f9d6b", "#d8643a"];
 
-export function PathCard({ p, onClick, sub, badge }) {
+export function PathCard({ p, onClick, sub, badge, action }) {
   const { t } = useTheme();
   const color = CARD_COLORS[(p.id || p.path_id || 0) % CARD_COLORS.length];
   return (
-    <Card style={{ padding: 20, cursor: onClick ? "pointer" : "default" }}>
-      <div onClick={onClick}>
+    <Card style={{ padding: 20, cursor: onClick ? "pointer" : "default", display: "flex", flexDirection: "column" }}>
+      <div onClick={onClick} style={{ flex: 1 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
           <div style={{ width: 40, height: 40, borderRadius: 11, background: color, display: "grid", placeItems: "center", color: "#fff" }}>
             <Icon d={ICONS.trail} />
@@ -22,6 +22,7 @@ export function PathCard({ p, onClick, sub, badge }) {
           {sub}
         </div>
       </div>
+      {action && <div style={{ marginTop: 12, display: "flex", justifyContent: "flex-end" }}>{action}</div>}
     </Card>
   );
 }
