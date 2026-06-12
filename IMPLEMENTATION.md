@@ -27,7 +27,8 @@ Ports: Postgres host **5433**→5432 (avoids a local Postgres on 5432); MinIO 90
 mentoria/mentoria/mentoria), MinIO console at http://localhost:9001 (mentoria/mentoria123).
 Full guide: `docs/DATA-ACCESS.md`.
 
-**Test users:** educator `emanuel@mentoria.edu` / `emanuel123` and `teacher@teacher.com` / `123`;
+**Test users:** **admin `admin@mentoria.edu` / `admin123`** (super-user — full access);
+educator `emanuel@mentoria.edu` / `emanuel123` and `teacher@teacher.com` / `123`;
 learner `estudante@mentoria.edu` / `estudante123` (enrolled in classes with content — recreate
 with `docker compose exec api python scripts/seed_test_users.py`).
 
@@ -290,6 +291,30 @@ Image plumbing **#9** (authoring image toggle → MinIO) unblocks the #12 image-
   substantial paragraphs + key-point bullets), not thin one-liners.
 - **Image reliability**: authoring reports {generated, failed, error} (surfaced in the wizard);
   on-demand '✦ Imagem IA' retry button in the editor; bounded image timeout; dedicated image model.
+
+## Batch 4 — admin, archive, lighter content, responsive (branch `grill`, 160 tests)
+- **Admin super-user (#8)**: `require_role` treats `admin` as passing every gate; catalog/monitor
+  span ALL educators when the caller is admin; ownership checks bypassed for admin. Seed
+  `admin@mentoria.edu` / `admin123` (`_upsert_user`). Frontend: EducatorShell + RoleChip render
+  the admin identity; routes already allowed non-learners. Verified end-to-end (admin sees all trilhas).
+- **Student archive trails (#6)**: `enrollments.archived` (per-learner, live + schema);
+  `GET /my/enrollments?archived=`, `PUT /enrollments/{id}/archive` (owner-only). Minhas Trilhas:
+  Ativas/Arquivadas tabs + archive/restore action on each card (PathCard `action` slot).
+- **Lighter slides + expandable callouts (#4/#5)**: generation/regeneration now write an ENXUTO
+  1-paragraph lamina; the dense explanation lives in callout `detalhe`. Learner callouts are
+  clickable and open a right-hand drawer (titulo + detalhe + tópicos); editor gains a `detalhe` field.
+- **Varied regeneration layouts (#7)**: agent stamps a `layout_variant` per pedagogical approach;
+  `_snapshot_to_stages` applies it as each content lamina's `layout.order` (SECTION_VARIANTS), so a
+  new version is arranged differently — not just re-worded. Sanfona still expands (never deletes).
+- **Editor polish (#1/#3)**: zoom moved to a centered floating pill in the canvas; formatting
+  toolbar centered with active-state borders (queryCommandState), recent colors (persisted) +
+  RGB picker; format actions snapshot first so Ctrl+Z reverts colors too.
+- **Topbar alignment (#2)**: bell/role-chip/theme-toggle share a 36px line height, centered.
+- **Monitor at scale (#9)**: Por Aluno gets search + status chips + sortable columns + pagination;
+  Por Trilha gets search + "só com atenção" filter + counts.
+- **Responsive (#10)**: `useMediaQuery`/`useIsMobile`; Shell sidebar becomes an off-canvas drawer
+  on ≤820px (desktop unchanged); global mobile CSS trims page gutters; editor stacks (rail → strip).
+  Verified with Playwright at 1280px and 390px.
 
 ## Known cleanup owed (not blocking)
 - The editor canvas is freeform-layout-based while the design-system is structured — the preview
