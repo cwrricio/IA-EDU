@@ -6,7 +6,7 @@
 //     light HTML in the same text fields and rendered identically by ContentBody (sanitizeRich);
 //   • reorder the slide's sections (title / text / key-points / image / callouts) with ↑/↓,
 //     persisted as layout.order (no `elements`, so the freeform renderer never activates);
-//   • zoom in / out of the lamina, and drag-and-drop an image file straight onto the slide.
+//   • drag-and-drop an image file straight onto the slide.
 import { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api, { currentUser } from "../../services/api";
@@ -361,7 +361,6 @@ export default function EditorPage() {
   const [confirmDelSlide, setConfirmDelSlide] = useState(null);
   const [genBusy, setGenBusy] = useState(false);
   const [avatar, setAvatar] = useState(null);
-  const [zoom, setZoom] = useState(1);
   const [dropping, setDropping] = useState(false);
 
   useEffect(() => { api.getProfile().then((p) => setAvatar(p.avatar_url)).catch(() => {}); }, []);
@@ -481,9 +480,6 @@ export default function EditorPage() {
   if (!block) return <Center t={t}>Carregando…</Center>;
   if (block.error) return <Center t={t}>Não foi possível abrir o bloco (você é o dono?).</Center>;
 
-  // floating zoom control (#1): centered at the bottom of the editing canvas
-  const zoomBtn = { border: `1px solid ${t.line}`, background: t.surface, color: t.text, width: 30, height: 30, borderRadius: 8, cursor: "pointer", fontSize: 17, display: "grid", placeItems: "center" };
-
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: t.bg, fontFamily: FONT, color: t.text }}>
       {/* placeholder styling for the contentEditable rich fields */}
@@ -529,7 +525,7 @@ export default function EditorPage() {
           onDragOver={(e) => { if (!isQuiz && !preview) { e.preventDefault(); setDropping(true); } }}
           onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false); }}
           onDrop={(e) => { if (!isQuiz && !preview) onDrop(e); }}>
-          <div style={{ width: `${100 / zoom}%`, zoom, transformOrigin: "top center" }}>
+          <div>
             <div style={{ maxWidth: 920, margin: "0 auto", paddingBottom: 40 }}>
               {!preview && !isQuiz && <FormatToolbar t={t} onSnap={snap} />}
               <SlideShell trail={block.title} kicker={STAGE_LABEL[cur.stage_type] || cur.stage_type} current={sel + 1} total={slides.length}>
@@ -552,12 +548,6 @@ export default function EditorPage() {
               Solte a imagem para adicionar ao slide
             </div>
           )}
-          {/* centered floating zoom control (#1) */}
-          <div style={{ position: "absolute", bottom: 16, left: "50%", transform: "translateX(-50%)", display: "flex", alignItems: "center", gap: 5, padding: 5, background: t.surfaceAlt, border: `1px solid ${t.line}`, borderRadius: 999, boxShadow: t.shadow, zIndex: 6 }}>
-            <button title="Diminuir zoom" onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.1).toFixed(2)))} style={{ ...zoomBtn, borderRadius: 999 }}>−</button>
-            <button title="Restaurar zoom" onClick={() => setZoom(1)} style={{ ...zoomBtn, width: 52, fontSize: 12.5, fontWeight: 700, borderRadius: 999 }}>{Math.round(zoom * 100)}%</button>
-            <button title="Aumentar zoom" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.1).toFixed(2)))} style={{ ...zoomBtn, borderRadius: 999 }}>+</button>
-          </div>
         </div>
       </div>
 
